@@ -138,7 +138,8 @@ public static class ThemeParkIncTagLetter
 	// [BIN:TPI-EXE:0x6362CA advice row] +0 = the tag, +4 = the record's +4, +0xE04 = its +0x14 word, +0xE10 = its +0xC, +0xE0E = its +0x24 word, +0xE14 = the broadcast's locate word, +0xE18 = its
 	// locate dword, the sender TAG_SYSTEM[+0x1C] and its picture (0x5CD460: 8 for 0xC0), the addressee the player, the subject TAG_SYSTEM[+0x20], the body the formatter's (ThemeParkIncAdviceTag.Files: a
 	// formatter that answers false files no row); +0xE0C stays the builder's 0 (0x635E35): unread
-	internal static ThemeParkIncTagTubeRow? Advice( ThemeParkIncAdviceBroadcast broadcast, long turn ) =>
+	/// <param name="thingType">The type of a thing (a formatter-2 body names it, <see cref="ThemeParkIncTagTubeRow.AdviceThingType"/>), null when it has no object.</param>
+	internal static ThemeParkIncTagTubeRow? Advice( ThemeParkIncAdviceBroadcast broadcast, long turn, Func<ushort, int?>? thingType = null ) =>
 		ThemeParkIncAdviceTag.For( broadcast.Tag ) is not { } tag || !tag.Files( broadcast.Locate, broadcast.LocateData ) ? null : new()
 	{
 		Tag = tag.Tag,
@@ -151,7 +152,8 @@ public static class ThemeParkIncTagLetter
 		GotoKind = tag.GotoKind,
 		Key = broadcast.Locate,
 		GotoArgument = broadcast.LocateData,
-		Date = PackedDate( turn )
+		Date = PackedDate( turn ),
+		AdviceThingType = tag.Formatter == ThemeParkIncAdviceTag.ThingNameBody ? thingType?.Invoke( broadcast.Locate ) ?? 0 : 0
 	};
 
 	/// <summary>The advice mail of a notification row's id.</summary>

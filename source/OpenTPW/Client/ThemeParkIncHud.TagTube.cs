@@ -40,14 +40,15 @@ public sealed partial class ThemeParkIncHud
 	}
 
 	/// <summary>
-	/// The name an advice row's body takes: a ride's (formatter 2, the row's key is its thing) or a type's (formatter 3, the go-to argument), as the park has them now; empty when the park has none.
+	/// The name an advice row's body takes: its thing's (formatter 2: the name of the type the thing had when the row was filed, <see cref="ThemeParkIncTagTubeRow.AdviceThingType"/>) or its type's
+	/// (formatter 3, the go-to argument); empty when there is none.
 	/// </summary>
 	private string AdviceName( ThemeParkIncTagTubeRow row )
 	{
 		if ( level.Park?.Economy is not { } economy || ThemeParkIncAdviceTag.For( row.Argument ) is not { } tag )
 			return "";
 		if ( tag.Formatter == ThemeParkIncAdviceTag.ThingNameBody )
-			return level.Objects.Objects.FirstOrDefault( item => !item.IsDeleted && item.ThingId == row.Key )?.Name ?? "";
+			return row.AdviceThingType == 0 ? "" : level.Objects.Catalog.Find( row.AdviceThingType )?.DisplayName ?? "";
 		return economy.Catalog.TryGet( unchecked( (ushort)row.GotoArgument ), out var info ) ? info.Name : "";
 	}
 

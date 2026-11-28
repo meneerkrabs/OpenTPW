@@ -59,7 +59,7 @@ public partial class Level
 	// [BIN:TPI-EXE:0x64BC00 World loader] CurrentObstacle is one of the World variables a park file carries (the prebuilt's names its 1700 gate)
 	private void SeedThemeParkIncCurrentObstacle()
 	{
-		if ( IsThemeParkIncSlice && resumeState == null && OriginalPark?.Save?.ThemeParkIncWorld is { } world )
+		if ( BuiltFromThemeParkIncParkFile && OriginalPark?.Save?.ThemeParkIncWorld is { } world )
 		{
 			ThemeParkIncCurrentObstacle = world.Variables.CurrentObstacle;
 			// [BIN:TPI-EXE:0x6A3D08 zone entry] a zone entered from the career's own zone world (the prebuilt park of a new game) sets 0xB8C004 and the arrival flag 0xB8C02C
@@ -67,13 +67,35 @@ public partial class Level
 		}
 	}
 
-	/// <summary>Gives the park's economy (also one a load put in place) this level as the world of its Theme Park Inc mission controller and cutscene thing.</summary>
+	/// <summary>Whether this world is built from a Theme Park Inc park file (the prebuilt Science park), not resumed from an OpenTPW save.</summary>
+	private bool BuiltFromThemeParkIncParkFile =>
+		RunsThemeParkIncPostLoadStep( IsThemeParkIncSlice, resumeState != null, OriginalPark?.Save?.ThemeParkIncWorld != null );
+
+	/// <summary>
+	/// Whether a level's set-up runs Theme Park Inc's park-file post-load step (<c>0x43F900</c>): for a Theme Park Inc world built from a park file. A resumed OpenTPW park (its JSON
+	/// continuation) does not: it continues the saved world verbatim, and only a park file's load runs the step (the native park-file loader, which comes with the park writer, will run it
+	/// for the park files a player saves).
+	/// </summary>
+	internal static bool RunsThemeParkIncPostLoadStep( bool themeParkIncSlice, bool resumed, bool themeParkIncParkFile ) => themeParkIncSlice && !resumed && themeParkIncParkFile;
+
+	/// <summary>The end of a park file's post-load step (<c>0x43F900</c>): the mission status refresh (<c>0x54D660</c>), after the rest of the level's Theme Park Inc set-up.</summary>
+	// [BIN:TPI-EXE:0x43FA5A post-load status refresh] the refresh is 0x43F900's last call (ParkEconomy.ThemeParkIncParkFileLoaded); with the prebuilt's mission counter 0 it asks for 0x20F,
+	// which stays held back ([EXT:tpi-capability-gates], the first-hour clock, P7)
+	private void RunThemeParkIncPostLoadStep()
+	{
+		if ( BuiltFromThemeParkIncParkFile )
+			Park?.Economy.ThemeParkIncParkFileLoaded();
+	}
+
+	/// <summary>Gives the park's economy (also one a load put in place) this level as the world of its Theme Park Inc mission controller and cutscene thing, and of the thing types its advice rows name.</summary>
 	private void AttachThemeParkIncMissionWorld()
 	{
 		if ( IsThemeParkIncSlice && Park?.Economy is { TpiMissions: not null } economy && economy.TpiMissionWorld == null )
 			economy.TpiMissionWorld = tpiMissionWorld ??= new ThemeParkIncMissionWorld( this );
 		if ( IsThemeParkIncSlice && Park?.Economy is { TpiCutscene: not null } flights && flights.TpiCutsceneWorld == null )
 			flights.TpiCutsceneWorld = tpiCutsceneWorld ??= new ThemeParkIncCutsceneWorld( this );
+		if ( IsThemeParkIncSlice && Park?.Economy is { TpiTagTube: not null } mail )
+			mail.TpiThingType ??= thing => ThemeParkIncThing( thing )?.Entry.InfoId;
 	}
 
 	private ThemeParkIncCutsceneWorld? tpiCutsceneWorld;

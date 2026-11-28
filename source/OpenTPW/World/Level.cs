@@ -734,6 +734,7 @@ public partial class Level : IDisposable
 				SeedThemeParkIncCurrentObstacle();
 				SeedThemeParkIncHqAndLab();
 				AttachThemeParkIncMissionWorld();
+				RunThemeParkIncPostLoadStep();
 			}
 			yield return 0.95f;
 			// [EXT:tpi-park-open] the Theme Park Inc park runs no gate commands: its gate script is not traced, so the economy neither drives nor closes the park door

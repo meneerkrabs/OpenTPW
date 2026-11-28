@@ -83,6 +83,41 @@ public sealed class ThemeParkIncAdvisorSenderBTests : ThemeParkIncScienceTestBas
 	}
 
 	[DataTestMethod]
+	[DataRow( true, false, true, true, DisplayName = "the prebuilt Science park's import" )]
+	[DataRow( true, true, true, false, DisplayName = "a JSON resume of that park" )]
+	[DataRow( true, false, false, false, DisplayName = "a Theme Park Inc world without a park file" )]
+	[DataRow( false, false, true, false, DisplayName = "a Theme Park World level" )]
+	public void OnlyAParkFileImportRunsThePostLoadStep( bool themeParkIncSlice, bool resumed, bool parkFile, bool runs ) =>
+		Assert.AreEqual( runs, Level.RunsThemeParkIncPostLoadStep( themeParkIncSlice, resumed, parkFile ), "0x43F900 runs after a park file's load (0x43F6DF), not on a verbatim continuation" );
+
+	[TestMethod]
+	public void ThePostLoadStepEndsWithTheStatusRefresh()
+	{
+		var economy = ScienceEconomy();
+		var counter = economy.TpiCareer!.MissionCounter;
+		Assert.AreEqual( 0, counter, "the prebuilt park starts a new career at mission 0" );
+		int? expected = economy.ThemeParkIncMissionMet ? ParkEconomy.StatusAdvice( counter ) : null;
+		Assert.AreEqual( expected, economy.ThemeParkIncParkFileLoaded(), "0x43FA5A: the step's last call is 0x54D660" );
+		Assert.IsFalse( economy.TpiAdvisor!.Queue.Any( slot => slot.Valid && slot.Message is 0x20F or 0x1C7 or 0x1E3 ),
+			"at mission 0 the refresh asks for 0x20F at most, which waits for the first-hour clock (P7)" );
+	}
+
+	[TestMethod]
+	public void TheLevelRunsThePostLoadStepLastInItsThemeParkIncSetUp()
+	{
+		var directory = new DirectoryInfo( AppContext.BaseDirectory );
+		while ( directory != null && !File.Exists( Path.Combine( directory.FullName, "source", "OpenTPW", "World", "Level.cs" ) ) )
+			directory = directory.Parent;
+		var text = File.ReadAllText( Path.Combine( directory?.FullName ?? throw new DirectoryNotFoundException( "source/OpenTPW" ), "source", "OpenTPW", "World", "Level.cs" ) );
+		var start = text.IndexOf( "SetupThemeParkIncStaff();", StringComparison.Ordinal );
+		Assert.IsTrue( start >= 0, "the level's Theme Park Inc set-up" );
+		var end = text.IndexOf( '}', start );
+		var calls = text[start..end].Split( '\n' ).Select( line => line.Trim() ).Where( line => line.Length > 0 ).ToArray();
+		Assert.AreEqual( "RunThemeParkIncPostLoadStep();", calls[^1], "0x43F900 ends the park file's load, after the world's set-up" );
+		Assert.AreEqual( "AttachThemeParkIncMissionWorld();", calls[^2], "the refresh reads the mission's requirements through the attached mission world" );
+	}
+
+	[DataTestMethod]
 	[DataRow( 0, false, false, 0x58 )]
 	[DataRow( 1, true, true, 0x5A )]
 	[DataRow( 2, false, false, 0x5B )]
@@ -233,6 +268,30 @@ public sealed class ThemeParkIncAdvisorSenderBTests : ThemeParkIncScienceTestBas
 		Assert.IsNull( ThemeParkIncTagLetter.Advice( new ThemeParkIncAdviceBroadcast( 6, 0, 1160 ), 0 ) );
 		var row = ThemeParkIncTagLetter.Advice( new ThemeParkIncAdviceBroadcast( 8, 31, 1160 ), 0 )!;
 		Assert.AreEqual( (8, 6, 0x13, 31, 1160, 2), (row.Tag, row.Kind, row.GotoKind, row.Key, row.GotoArgument, row.Category) );
+	}
+
+	[TestMethod]
+	public void AThingNameRowKeepsTheTypeItsThingHadWhenFiled()
+	{
+		int? ThingType( ushort thing ) => thing == 31 ? 1101 : null;
+		var thing = ThemeParkIncTagLetter.Advice( new ThemeParkIncAdviceBroadcast( 8, 31, 1160 ), 0, ThingType )!;
+		Assert.AreEqual( 1101, thing.AdviceThingType, "0x6365EC formats the thing's name when the row is filed" );
+		Assert.AreEqual( 0, ThemeParkIncTagLetter.Advice( new ThemeParkIncAdviceBroadcast( 8, 32, 1160 ), 0, ThingType )!.AdviceThingType, "a thing without an object names nothing" );
+		Assert.AreEqual( 0, ThemeParkIncTagLetter.Advice( new ThemeParkIncAdviceBroadcast( 0xF, 31, 1160 ), 0, ThingType )!.AdviceThingType, "formatter 3 names the go-to argument's type" );
+		Assert.AreEqual( 0, ThemeParkIncTagLetter.Advice( new ThemeParkIncAdviceBroadcast( 0x20, 31, 0 ), 0, ThingType )!.AdviceThingType, "a plain body names nothing" );
+		var tube = new ThemeParkIncTagTube();
+		tube.Insert( thing, 0, load: false );
+		var saved = tube.Capture();
+		Assert.AreEqual( 1101, saved.Rows.Single().AdviceThingType );
+		Assert.IsTrue( ThemeParkIncTagTube.IsValid( saved ) );
+		var restored = new ThemeParkIncTagTube();
+		restored.Restore( saved, 0 );
+		Assert.AreEqual( 1101, restored.Listed.Single().AdviceThingType );
+		var plain = ThemeParkIncTagLetter.Advice( new ThemeParkIncAdviceBroadcast( 0x20, 31, 0 ), 0 )!;
+		var other = new ThemeParkIncTagTube();
+		other.Insert( plain, 0, load: false );
+		Assert.IsFalse( ThemeParkIncTagTube.IsValid( new ThemeParkIncTagTubeSnapshot( other.Capture().Rows.Select( row => row with { AdviceThingType = 1101 } ).ToArray() ) ),
+			"only a formatter-2 advice row carries a thing's type" );
 	}
 
 	[TestMethod]

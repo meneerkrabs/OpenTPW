@@ -1193,7 +1193,10 @@ public sealed partial class ParkEconomy : IParkEconomy
 		if ( !item.StateWord.IsBroken )
 			return;
 		Raise( ParkEventKind.RideEnteredBrokenState, 0, item.Id, item.InfoId );
-		// [BIN:TPI-EXE:0x5E5160 set state] Theme Park Inc's SetState(1) and SetState(4) post the ride's message kind 7 and 8, which the mechanics' HQ and the advisor answer (ThemeParkIncRideStateAdvice)
+		// [BIN:TPI-EXE:0x5E5160 set state] Theme Park Inc's SetState(1) and SetState(4) post the ride's message kind 7 and 8, which the mechanics' HQ and the advisor answer (ThemeParkIncRideStateAdvice).
+		// [BIN:TPI-EXE:0x5E5A2B condemned entry] SetState(4)'s only call is the state-0 handler 0x5E5960 (the update's state switch, table 0x5E5020: state 0 -> 0x5E4CCF, states 1, 2 and 4 -> 0x5E4F99),
+		// which enters 1 or 4 by the life byte; the other callers pass 0, 2, or the constructor's 3 or 0 (0x5DB7C1). So a ride enters 4 from state 0 only, never from 1, and publishing the entry
+		// from a state that is neither 1 nor 4 (HookStateWord) posts kind 8 on every SetState(4)
 		if ( Rules.ThemeParkInc )
 			ThemeParkIncRideStateAdvice( item, item.StateWord.Current );
 	}

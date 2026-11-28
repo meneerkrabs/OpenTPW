@@ -228,6 +228,38 @@ public class ThemeParkIncPlantTests
 	}
 
 	[TestMethod]
+	public void APlantPranksSetFireBurnsADryPlantAndWithersAHealthyOne()
+	{
+		// the native guests' plant prank (state 11, 0x6174BB) writes VAR_SETFIRE = 1 and nothing else; data\levels\vegetation.rse takes it from there in the script VM: CMP VAR_CONDITION 2 and
+		// BRANCH_NV send a healthy or dry plant (condition 0 or 1) to the smoke (VAR_PRANKED for the smoke's events, then the timer set to 1: the plant withers a step at once) and a plant in
+		// condition 2 or dead (3) to the fire (VAR_PRANKED, VAR_ONFIRE and six fire objects)
+		Retail();
+		var plantEntry = ObjectCatalog.Load( "science" ).Entries.First( entry => entry.Settings.GetBool( "UsageInfo.RequiresWatering" ) );
+		GameEditions.Select( GameEdition.ThemeParkInc );
+		var outcomes = new List<string>();
+		foreach ( var condition in new[] { 0, 1, 2 } )
+		{
+			var runtime = new OriginalObjectRuntime( plantEntry );
+			var variables = runtime.Script!.Variables;
+			(variables[2], variables[ParkEconomy.PlantScale]) = (400, 1000);
+			for ( var tick = 0; tick < FixedStepClock.TicksPerSecond; tick++ )
+				runtime.Simulate( FixedStepClock.TickDuration );
+			(variables[ParkEconomy.PlantCondition], variables[ParkEconomy.PlantOldState]) = (condition, condition);
+			variables[GuestSimulation.ThemeParkIncPlantSetFire] = 1;
+			var pranked = false;
+			for ( var tick = 0; tick < 10 * FixedStepClock.TicksPerSecond; tick++ )
+			{
+				runtime.Simulate( FixedStepClock.TickDuration );
+				Assert.AreNotEqual( RideVMState.Faulted, runtime.Script.State, runtime.Script.FaultMessage );
+				pranked |= variables[GuestSimulation.ThemeParkIncPlantPranked] != 0;
+			}
+			outcomes.Add( $"{condition}: fire {variables[GuestSimulation.ThemeParkIncPlantOnFire]} pranked {(pranked ? 1 : 0)}/{variables[GuestSimulation.ThemeParkIncPlantPranked]} setfire {variables[GuestSimulation.ThemeParkIncPlantSetFire]} condition {variables[ParkEconomy.PlantCondition]}" );
+		}
+		CollectionAssert.AreEqual( new[] { "0: fire 0 pranked 1/0 setfire 0 condition 1", "1: fire 0 pranked 1/0 setfire 0 condition 2", "2: fire 1 pranked 1/1 setfire 0 condition 3" }, outcomes,
+			string.Join( "; ", outcomes ) );
+	}
+
+	[TestMethod]
 	public void APlantSoldThroughTheLevelTakesOffTheRowOfItsLiveCondition()
 	{
 		// [BIN:TPI-EXE:0x5DE9D3 plant row off] the remove tool's path: ParkObjects.Remove -> the level's ObjectRemoved -> the sale -> RemoveObjectEffects, which reads VAR_CONDITION from the plant's script

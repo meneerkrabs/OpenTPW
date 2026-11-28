@@ -75,6 +75,34 @@ public class ThemeParkIncConstructionVariableTests
 	}
 
 	[TestMethod]
+	public void ABinPranksBombSetsAFullBinOnFireAndSmokesAnEmptyOne()
+	{
+		// the native guests' bin prank (state 10, 0x6171BC) writes VAR_BOMB = 1 and nothing else; the bin script takes it from there: VAR_PRANKED, a second's wait, then CMP VAR_CONTENTS VAR_FIRERISK
+		// and BRANCH_PV: contents above the fire risk set VAR_ONFIRE (the fire event 55), anything else smokes (the event 92) and clears VAR_PRANKED five seconds later
+		ThemeParkIncObstacleTests.UseTpiData();
+		var bin = ObjectCatalog.Load( "science" ).Get( 1422 );
+		var outcomes = new List<string>();
+		foreach ( var contents in new[] { 0, 5, 6, 20 } )
+		{
+			var runtime = new OriginalObjectRuntime( bin );
+			var variables = runtime.Script!.Variables;
+			(variables[GuestSimulation.ThemeParkIncBinCapacity], variables[GuestSimulation.ThemeParkIncBinFireRisk], variables[GuestSimulation.ThemeParkIncBinContents]) = (20, 5, contents);
+			for ( var tick = 0; tick < FixedStepClock.TicksPerSecond; tick++ )
+				runtime.Simulate( FixedStepClock.TickDuration );
+			variables[GuestSimulation.ThemeParkIncBinBomb] = 1;
+			var pranked = false;
+			for ( var tick = 0; tick < 8 * FixedStepClock.TicksPerSecond; tick++ )
+			{
+				runtime.Simulate( FixedStepClock.TickDuration );
+				Assert.AreNotEqual( RideVMState.Faulted, runtime.Script.State, runtime.Script.FaultMessage );
+				pranked |= variables[GuestSimulation.ThemeParkIncBinPranked] != 0;
+			}
+			outcomes.Add( $"{contents}: bomb {variables[GuestSimulation.ThemeParkIncBinBomb]} pranked {(pranked ? 1 : 0)} fire {variables[GuestSimulation.ThemeParkIncBinOnFire]}" );
+		}
+		CollectionAssert.AreEqual( new[] { "0: bomb 0 pranked 1 fire 0", "5: bomb 0 pranked 1 fire 0", "6: bomb 0 pranked 1 fire 1", "20: bomb 0 pranked 1 fire 1" }, outcomes, string.Join( "; ", outcomes ) );
+	}
+
+	[TestMethod]
 	public void TheScienceLitterBinsScriptTakesItsCapacityDirtAndFireRisk()
 	{
 		ThemeParkIncObstacleTests.UseTpiData();

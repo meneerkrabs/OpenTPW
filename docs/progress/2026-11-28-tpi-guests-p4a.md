@@ -3,11 +3,11 @@
 The guests of Theme Park Inc's own state machine (the hidden switch `--tpi-native-guests`, still off by default) now play their pranks on litter bins, plants and toilets as Theme Park Inc's
 guests do. With the switch off, Theme Park Inc and Theme Park World behave exactly as before. Phase 4b turns the switch on. [TPI-GUESTS.md](../reverse/TPI-GUESTS.md) has the details.
 
-- **The bin prank (state 10, `0x617140`)**: a prankster of code 3 whose bin search finds a bin not yet pranked walks to it. There it sets the bin's `VAR_BOMB`, reports the prank (kind 3) and
-  cheers up by one. A bin pranked in the meantime, or a stuck walk, sends the guest back to idle.
+- **The bin prank (state 10, `0x617140`)**: a prankster of code 3 whose bin search finds a bin not yet pranked walks to it. There it sets the bin's `VAR_BOMB` (a bin fuller than its fire risk catches fire, any
+  other smokes), reports the prank (kind 3) and cheers up by one. A bin pranked in the meantime, or a stuck walk, sends the guest back to idle.
 - **The plant prank (the plant search `0x618EF0` and state 11, `0x617440`)**: a prankster of code 4 looks for the nearest plant within six cells that is neither pranked nor burning. Its path
-  cell must be reachable (the drop fallback `0x5E9320`, which also links that cell, as for the gardener). At the plant the guest sets vegetation.rse's `VAR_SETFIRE`, so the plant catches fire,
-  and reports the prank (kind 4).
+  cell must be reachable (the drop fallback `0x5E9320`, which also links that cell, as for the gardener). At the plant the guest sets vegetation.rse's `VAR_SETFIRE` and reports the prank (kind 4):
+  a dry plant (condition 2) catches fire and dies, a healthier one smokes and withers a step.
 - **The toilet prank (`0x612FD7`)**: a prankster whose toilet prank is pending (state 6's case 1) primes the next toilet it uses with its id. The next visitor is the victim: the prank is
   reported (kind 2, with the prankster's id), the victim loses `BigHappinessChange` and gets illness 95, which the toilet's illness test then cures for 50 happiness. The primed word
   (`+0x3C`, `mBooby`) is saved with the object (`TpiPrimedBy`, written only while set).

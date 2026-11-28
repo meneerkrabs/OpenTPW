@@ -435,11 +435,13 @@ that cell's queue link, as for the gardener) gives a cell and that the route req
 request, so a failed request after a found plant leaves the walk on the failed one. It draws nothing.
 
 **State 10 `0x617140`, the walk to a bin for a prank.** Stuck: idle. Arrived with a target of 0: nothing, the guest stays in state 10 (unreachable: the removal message clears a target only with
-state 6). Arrived at a bin whose `VAR_PRANKED` is set: idle. Otherwise the bin's `VAR_BOMB` (2) becomes 1 (the bin script takes it from there), a bin whose `VAR_CONTENTS` (4) reaches its
+state 6). Arrived at a bin whose `VAR_PRANKED` is set: idle. Otherwise the bin's `VAR_BOMB` (2) becomes 1 (the bin script sets `VAR_PRANKED`, and a second later a bin whose contents are above its fire risk sets `VAR_ONFIRE`
+with the fire event 55, any other smokes for five seconds; `ThemeParkIncConstructionVariableTests`), a bin whose `VAR_CONTENTS` (4) reaches its
 `VAR_FIRERISK` (12) moves its RegionFX row 8 to row 9 (not made: `[EXT:tpi-no-maintenance-wear]`, as in state 9), then the prank tail with kind 3 and idle. No draw.
 
 **State 11 `0x617440`, the walk to a plant for a prank.** Stuck: idle. Arrived with a target of 0 (unlike state 10) or at a plant whose `VAR_PRANKED` is set: idle. Otherwise the plant's `VAR_SETFIRE`
-(11) becomes 1 (vegetation.rse lights its fire objects and sets `VAR_ONFIRE`), then the prank tail with kind 4 and idle. No draw.
+(11) becomes 1, then the prank tail with kind 4 and idle. No draw. vegetation.rse then sets `VAR_PRANKED`; a plant in condition 2 catches fire (`VAR_ONFIRE`, six fire objects) and
+dies, a plant in condition 0 or 1 smokes and its timer is set to 1, so it withers a step at once (`ThemeParkIncPlantTests`).
 
 **The prank tail `0x614F14`** (repeated inline by states 10 and 11): thought 0x15, the prank message (`0x436DD0` with the template `0x93E6B0`, the kind and the guest's id;
 `ThemeParkIncPrankPosted`) and happiness + 1. Nothing listens to the message until phase P6 ports the guard's chase.

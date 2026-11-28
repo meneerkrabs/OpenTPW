@@ -36,7 +36,7 @@ public sealed partial class GuestSimulation
 
 	/// <summary>
 	/// State 10 (<c>0x617140</c>): the walk to the bin the prank chose. Stuck: idle. Arrived: a target of 0 leaves the guest in state 10; a bin already pranked (<c>VAR_PRANKED</c>) makes it idle;
-	/// otherwise the bin's <c>VAR_BOMB</c> is set (its script takes it from there), a bin whose contents reach its fire risk turns dirty, and the prank tail with kind 3 and idle follow.
+	/// otherwise the bin's <c>VAR_BOMB</c> is set (the bin script marks the bin pranked; a bin whose contents are above its fire risk catches fire, any other smokes), a bin whose contents reach its fire risk turns dirty, and the prank tail with kind 3 and idle follow.
 	/// </summary>
 	// [BIN:TPI-EXE:0x617140 state 10] 0x60B440 nonzero: 2 setter(6) (0x61737B), else return; arrived: +0x204 zero returns with the state kept (0x617380); the thing 0xAA18B0[+0x204]: VAR 10 nonzero
 	// setter(6) (0x617357); else 0x6B0780(VAR 2, 1) (0x6171BC); VAR 4 below VAR 12 (signed jl) skips 0x5D74D0(8) and 0x5D74A0(9) on the bin's thing cell (0x617219, 0x617243); then thought 0x15,
@@ -72,7 +72,7 @@ public sealed partial class GuestSimulation
 
 	/// <summary>
 	/// State 11 (<c>0x617440</c>): the walk to the plant the prank chose. Stuck: idle. Arrived: no target, or a plant already pranked (<c>VAR_PRANKED</c>), makes the guest idle; otherwise the plant's
-	/// <c>VAR_SETFIRE</c> is set (vegetation.rse takes it from there: the fire objects and VAR_ONFIRE), and the prank tail with kind 4 and idle follow.
+	/// <c>VAR_SETFIRE</c> is set (vegetation.rse marks the plant pranked; a plant in condition 2 catches fire and dies, a healthier one smokes and withers a step), and the prank tail with kind 4 and idle follow.
 	/// </summary>
 	// [BIN:TPI-EXE:0x617440 state 11] 0x60B440 nonzero: 2 setter(6) (0x6175F4), else return; arrived: +0x204 zero setter(6) (0x6175D4); the thing 0xAA18B0[+0x204]: VAR 13 nonzero setter(6); else
 	// 0x6B0780(VAR 11, 1) (0x6174BB); thought 0x15, the message with kind 4 (0x6174E6), happiness += 1.0f clamped (0x61754E..0x6175CE) and setter(6). No draw

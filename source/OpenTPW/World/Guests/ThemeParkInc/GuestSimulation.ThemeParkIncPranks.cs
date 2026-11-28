@@ -73,7 +73,7 @@ public sealed partial class GuestSimulation
 
 	/// <summary>
 	/// State 11 (<c>0x617440</c>): the walk to the plant the prank chose. Stuck: idle. Arrived: no target, or a plant already pranked (<c>VAR_PRANKED</c>), makes the guest idle; otherwise the plant's
-	/// <c>VAR_SETFIRE</c> is set (vegetation.rse marks the plant pranked; a plant in condition 2 catches fire and dies, a healthier one smokes and withers a step), and the prank tail with kind 4
+	/// <c>VAR_SETFIRE</c> is set (vegetation.rse marks the plant pranked; a plant in condition 2 or 3 catches fire (and is dead), a healthier one smokes and withers a step), and the prank tail with kind 4
 	/// and idle follow.
 	/// </summary>
 	// [BIN:TPI-EXE:0x617440 state 11] 0x60B440 nonzero: 2 setter(6) (0x6175F4), else return; arrived: +0x204 zero setter(6) (0x6175D4); the thing 0xAA18B0[+0x204]: VAR 13 nonzero setter(6); else
@@ -146,19 +146,18 @@ public sealed partial class GuestSimulation
 
 	/// <summary>
 	/// The toilet prank in a relief visit (<c>0x612FD7</c>): a toilet a prankster primed (the thing's word <c>+0x3C</c>, <c>mBooby</c>) makes this guest its victim, and a guest whose toilet prank is pending
-	/// (<c>+0x29C</c>, state 6's case 1) primes the toilet with its own id. True when this guest was the victim (the toilet's wear then takes 2000 rather than the toilet byte).
+	/// (<c>+0x29C</c>, state 6's case 1) primes the toilet with its own id. The toilet's wear, which the original takes by 2000 for a victim and by the toilet byte otherwise, is not made in either case
+	/// (<c>[EXT:tpi-no-maintenance-wear]</c>, ThemeParkIncRelief).
 	/// </summary>
 	// [BIN:TPI-EXE:0x612FE1 primed toilet] the thing's word +0x3C nonzero: 0x5E78E0(2000) (the wear), the message 0x436DD0 with kind 2 and the word as the prankster's id (0x613004), 0x613AF0(0) (the
 	// word cleared), 0x60D0D0(−byte [0xA01A80], BigHappinessChange) on happiness only, illness +0x1D4 = 95.0f (0x613246), the particle 0x60B700(0x26, 0, 0); then 0x61326F
 	// [BIN:TPI-EXE:0x61326F priming] +0x29C nonzero: the thing's word +0x3C = the guest's id (0x613286), +0x29C = 0, happiness += 1.0f clamped (0x613290..0x6132CE), thought 0x15 (0x6132DA)
 	// [EXT:tpi-capability-gates] the particle 0x26 (0x60B700, presentation) and thought 0x15 are not shown: OpenTPW draws no Theme Park Inc particle for a guest, and thought 0x15 is the prank tail's
 	// (ThemeParkIncPrankTail); neither draws
-	private bool ThemeParkIncToiletPrankVisit( Guest guest, ThemeParkIncGuestRecord tpi, RideVisitorBridge ride, ThemeParkIncGuestSettings settings )
+	private void ThemeParkIncToiletPrankVisit( Guest guest, ThemeParkIncGuestRecord tpi, RideVisitorBridge ride, ThemeParkIncGuestSettings settings )
 	{
-		var victim = false;
 		if ( Payments?.ThemeParkIncPrimedBy( ride ) is > 0 and var prankster )
 		{
-			victim = true;
 			ThemeParkIncToiletPrankPosted?.Invoke( guest, prankster );
 			Payments.PrimeThemeParkIncToilet( ride, 0 );
 			guest.Happiness = MeterMath.Add( guest.Happiness, -HappinessChange( settings, 2 ) );
@@ -170,7 +169,6 @@ public sealed partial class GuestSimulation
 			tpi.Word29C = 0;
 			guest.Happiness = MeterMath.Add( guest.Happiness, 1f );
 		}
-		return victim;
 	}
 
 	/// <summary>

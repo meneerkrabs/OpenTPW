@@ -119,6 +119,29 @@ public sealed class ThemeParkIncNativeIdleTests
 		Assert.AreEqual( 0, GuestSimulation.ThemeParkIncMoodAnimation( 3, false ) );
 	}
 
+	/// <summary>
+	/// The mood animation's gender is the bank the guest's own sprite words name (+0x34, +0x30: its generation and kid set draw, or a costume shop's), looked up in the game data's gender bytes; no
+	/// loaded sprite bank and no bank count is needed, so the saved and hashed mode is the same headless.
+	/// </summary>
+	[TestMethod]
+	public void TheMoodAnimationReadsTheGenderOfTheBankTheGuestsOwnSpriteWordsName()
+	{
+		foreach ( var (name, variant, category, expected) in new[] { ("MO", 1, (int?)null, 6), ("FA", 0, null, 7), ("costume 1", 0, 6, 6), ("costume 0", 3, 6, 7) } )
+		{
+			var (simulation, guest, tpi, _) = Rig();
+			simulation.TpiSpriteBankFemale = [[false, true, true, false], [false, true], [true, false]];
+			simulation.TpiCostumeBankFemale = [false, true];
+			tpi.Generation = 1;
+			tpi.SpriteIndex = variant + 4 * tpi.Generation;
+			if ( category is { } costume )
+				(tpi.SpriteCategory, tpi.SpriteVariant) = (costume, name == "costume 1" ? 1 : 0);
+			guest.Happiness = 90;
+			tpi.SpotTurn = -200;
+			Idle( simulation, guest, 1 );
+			Assert.AreEqual( (ThemeParkIncGuestStates.SpotAnimation, expected), (tpi.State, tpi.Mode), name );
+		}
+	}
+
 	[TestMethod]
 	public void TheStandPointTurnsWithTheObject()
 	{

@@ -237,7 +237,7 @@ public class ThemeParkIncPlantTests
 		var plantEntry = ObjectCatalog.Load( "science" ).Entries.First( entry => entry.Settings.GetBool( "UsageInfo.RequiresWatering" ) );
 		GameEditions.Select( GameEdition.ThemeParkInc );
 		var outcomes = new List<string>();
-		foreach ( var condition in new[] { 0, 1, 2 } )
+		foreach ( var condition in new[] { 0, 1, 2, 3 } )
 		{
 			var runtime = new OriginalObjectRuntime( plantEntry );
 			var variables = runtime.Script!.Variables;
@@ -255,7 +255,7 @@ public class ThemeParkIncPlantTests
 			}
 			outcomes.Add( $"{condition}: fire {variables[GuestSimulation.ThemeParkIncPlantOnFire]} pranked {(pranked ? 1 : 0)}/{variables[GuestSimulation.ThemeParkIncPlantPranked]} setfire {variables[GuestSimulation.ThemeParkIncPlantSetFire]} condition {variables[ParkEconomy.PlantCondition]}" );
 		}
-		CollectionAssert.AreEqual( new[] { "0: fire 0 pranked 1/0 setfire 0 condition 1", "1: fire 0 pranked 1/0 setfire 0 condition 2", "2: fire 1 pranked 1/1 setfire 0 condition 3" }, outcomes,
+		CollectionAssert.AreEqual( new[] { "0: fire 0 pranked 1/0 setfire 0 condition 1", "1: fire 0 pranked 1/0 setfire 0 condition 2", "2: fire 1 pranked 1/1 setfire 0 condition 3", "3: fire 1 pranked 1/1 setfire 0 condition 3" }, outcomes,
 			string.Join( "; ", outcomes ) );
 	}
 

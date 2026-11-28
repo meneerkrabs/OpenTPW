@@ -113,6 +113,8 @@ zoom); the sandbox developer panels are off. On top of that the slice adds:
   application-owned layout checkpoint controls are described below. Building is **charged** at Theme Park Inc's own prices and removing refunds the scrap value
   ([economy](#theme-park-inc-economy); `[EXT:tpi-free-builds]` is retired). If the HUD cannot be built the world falls back to the bare viewer
   (Esc quits, P pauses) with a warning.
+- An attraction's **object window** (`ParkHud`'s, Theme Park World's tables) leaves a sideshow's winners row blank in a Theme Park Inc park: the original has no winners gauge, because its only
+  reader of the winners ring, `0x5E71B0`, has no caller. The native guests still raise the ring (`0x5E61D0`; [TPI-GUESTS.md](reverse/TPI-GUESTS.md), phase P4a).
 - **Building** through the same rules as a Theme Park World park (`ParkObjects` terrain and occupancy
   checks, `Level.PlaceObject` with the purchase), including the path and queue tools of the traced
   Theme Park World flow (`[EXT:tpi-tool-flow]`): a click on an empty owned cell starts the path tool, Backspace

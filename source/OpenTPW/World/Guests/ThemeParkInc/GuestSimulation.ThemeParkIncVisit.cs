@@ -21,7 +21,10 @@ public sealed partial class GuestSimulation
 	/// <summary>The info type word (<c>Info.RideTypeStringIndex</c>, type <c>+0xC0</c>) whose use reads its result back from the script's VAR_PARAM (<c>0x61196C</c>).</summary>
 	public const int ThemeParkIncScriptedResultType = 0x17;
 
-	/// <summary>The loaded costume banks' gender bytes (sprite category 6, <c>0x9D7000</c>'s "costumes"): the bank a costume shop draws (<c>0x6902F0(6)</c>), and the mood animation's gender for a costumed guest.</summary>
+	/// <summary>
+	/// The theme's costume banks' gender bytes (sprite category 6, <c>0x9D7000</c>'s "costumes"; read from the ESP headers at the level's load, <see cref="GuestSpriteAtlas.ReadThemeParkIncGenders"/>):
+	/// their count bounds a costume shop's draw (<c>0x6902F0(6)</c>), and a costumed guest's mood animation reads its bank's gender.
+	/// </summary>
 	internal bool[]? TpiCostumeBankFemale { get; set; }
 
 	/// <summary>The words a native guest's use reads from the attraction thing: the economy's live words, else the bridge's (a rig without an economy).</summary>

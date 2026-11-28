@@ -27,33 +27,29 @@ public sealed partial class GuestSimulation
 	public const int ThemeParkIncStinkbombPrank = 1, ThemeParkIncToiletPrank = 2, ThemeParkIncBinPrank = 3, ThemeParkIncPlantPrank = 4, ThemeParkIncLitterPrank = 5, ThemeParkIncBalloonPrank = 6;
 
 	/// <summary>
-	/// The ESP header byte <c>0x10D</c> of each loaded guest body bank, by generation and bank (the level's loader; <see cref="SpriteAnimationFile.FlagB"/>): nonzero for a female bank. Null without
-	/// loaded banks.
+	/// The ESP header byte <c>0x10D</c> of each Theme Park Inc guest body bank, by generation and bank (<see cref="GuestSpriteAtlas.ReadThemeParkIncGenders"/>, read from the game data at the level's
+	/// load whether or not the banks are drawn): nonzero for a female bank. Null without game data (a rig).
 	/// </summary>
 	internal bool[][]? TpiSpriteBankFemale { get; set; }
 
 	/// <summary>
-	/// Whether the guest's sprite bank is female (<c>0x68E7B0</c>: the bank object's byte <c>+0x206</c>, which the bank loader <c>0x68EA60</c> reads from the ESP header's byte <c>0x10D</c>): the bank of its
-	/// generation its appearance draw picks, as the renderer picks it. A simulation without loaded banks (a headless rig) reads male. The answer picks the mood animation's number only, which goes into the sprite's
-	/// mode (<c>+0x20</c>, <see cref="ThemeParkIncGuestRecord.Mode"/>): saved and hashed, but read by no rule.
+	/// Whether the guest's sprite bank is female (<c>0x68E7B0</c>: the bank object's byte <c>+0x206</c>, which the bank loader <c>0x68EA60</c> reads from the ESP header's byte <c>0x10D</c>): the bank its own
+	/// sprite words name, the category <c>+0x34</c> and the variant <c>+0x30</c> (the constructor's generation and kid set draw, or the ones a costume shop set). The gender bytes come from the game data
+	/// (<see cref="TpiSpriteBankFemale"/>, <see cref="TpiCostumeBankFemale"/>), so the answer, the mood animation's number it picks and the saved and hashed sprite mode (<c>+0x20</c>,
+	/// <see cref="ThemeParkIncGuestRecord.Mode"/>) do not depend on loaded sprites; a rig without game data reads male.
 	/// </summary>
 	// [DATA:esprites.wad/Generic/{Kids,Parents,Grandparents}/SPR_xx.ESP] byte 0x10D: BD 0, GB 1, GK 1, KB 0; FA 0, MO 1; GM 1, GR 0
+	// [BIN:TPI-EXE:0x60CDD0 sprite words] the bank [0xB88AEC + 4 × ([0x9D7004 + 12 × +0x34] + +0x30)]: the category's first bank plus the variant; the constructor sets +0x34 = the generation and +0x30 = the
+	// kid set draw (0x60C8A1..0x60C8F3, kept in +0x248 = +0x30 + 4 × the generation); a costume shop sets both (0x612F58, 0x613079)
 	private bool ThemeParkIncSpriteIsFemale( Guest guest )
 	{
-		// [BIN:TPI-EXE:0x612F58 costume bank] a costume shop's guest reads the bank (+0x34, +0x30) it set: the costumes (category 6) or, once taken off, the kids' (category 0)
-		if ( guest.Tpi is { SpriteCategory: { } category, SpriteVariant: { } variant } )
-		{
-			var costumeOrKids = category == ThemeParkIncGuestSnapshot.ThemeParkIncCostumeCategory ? TpiCostumeBankFemale
-				: TpiSpriteBankFemale is { } generations && (uint)category < (uint)generations.Length ? generations[category] : null;
-			return costumeOrKids is { Length: > 0 } && (uint)variant < (uint)costumeOrKids.Length && costumeOrKids[variant];
-		}
-		if ( TpiSpriteBankFemale is not { } banks || TpiSpriteBankCounts is not { } counts )
+		if ( guest.Tpi is not { } tpi )
 			return false;
-		var generation = TpiGeneration( guest );
-		if ( (uint)generation >= (uint)banks.Length || (uint)generation >= (uint)counts.Length || counts[generation] <= 0 )
-			return false;
-		var bank = GuestAppearance.KidSet( guest, counts[generation] );
-		return (uint)bank < (uint)banks[generation].Length && banks[generation][bank];
+		var (category, variant) = tpi is { SpriteCategory: { } changed, SpriteVariant: { } changedVariant } ? (changed, changedVariant)
+			: (tpi.Generation, tpi.SpriteIndex - 4 * tpi.Generation);
+		var banks = category == ThemeParkIncGuestSnapshot.ThemeParkIncCostumeCategory ? TpiCostumeBankFemale
+			: TpiSpriteBankFemale is { } generations && (uint)category < (uint)generations.Length ? generations[category] : null;
+		return banks is { } female && (uint)variant < (uint)female.Length && female[variant];
 	}
 
 	/// <summary>The cell a native guest stands on (its thing's bytes <c>+5</c>, <c>+7</c>), as phase P1 reads it.</summary>

@@ -410,8 +410,6 @@ taken out of the list and made idle the same way. A demolished ride's riders are
 
 **Deferred** (review follow-ups of phases P2 and P3a):
 - a native oracle round for case 3's two world draws and the stand point `0x5E1300` (the P2 oracle compares a Python model);
-- the guest's sex from its own `+0x34`/`+0x30`: the mood animation and the score's `GenderSpecific` gate read the loaded bank's header byte (a costumed guest's costume bank), so a headless rig
-  without banks reads male, and the hash word of the mode follows;
 - several attractions in one cell are visited in the object list's order where the minor decision walks the cell's thing chain (`0x6114B0`);
 - `WorldRng.Next(0)` returns 0 where the original's division faults; the native states never divide by a zero they could reach (the variant draw `0x6902F0` of a rig without loaded banks reads
   variant 0 the same way).
@@ -440,8 +438,8 @@ with the fire event 55, any other smokes for five seconds; `ThemeParkIncConstruc
 `VAR_FIRERISK` (12) moves its RegionFX row 8 to row 9 (not made: `[EXT:tpi-no-maintenance-wear]`, as in state 9), then the prank tail with kind 3 and idle. No draw.
 
 **State 11 `0x617440`, the walk to a plant for a prank.** Stuck: idle. Arrived with a target of 0 (unlike state 10) or at a plant whose `VAR_PRANKED` is set: idle. Otherwise the plant's `VAR_SETFIRE`
-(11) becomes 1, then the prank tail with kind 4 and idle. No draw. vegetation.rse then sets `VAR_PRANKED`; a plant in condition 2 catches fire (`VAR_ONFIRE`, six fire objects) and
-dies, a plant in condition 0 or 1 smokes and its timer is set to 1, so it withers a step at once (`ThemeParkIncPlantTests`).
+(11) becomes 1, then the prank tail with kind 4 and idle. No draw. vegetation.rse then sets `VAR_PRANKED`; a plant in condition 2 or 3 catches fire (`VAR_ONFIRE`, six fire objects) and
+ends dead, a plant in condition 0 or 1 smokes and its timer is set to 1, so it withers a step at once (`ThemeParkIncPlantTests`).
 
 **The prank tail `0x614F14`** (repeated inline by states 10 and 11): thought 0x15, the prank message (`0x436DD0` with the template `0x93E6B0`, the kind and the guest's id;
 `ThemeParkIncPrankPosted`) and happiness + 1. Nothing listens to the message until phase P6 ports the guard's chase.
@@ -456,15 +454,21 @@ The word lives on the economy's object (`ParkObjectState.ThemeParkIncPrimedBy`) 
 **The winners line.** Every successful use (the byte `+0x21B` set: a ride, a shop or a sideshow alike) raises the history object's daily winners ring `+0x220` (`0x5E61D0`, called from the use
 routine at `0x611ACB`). tp.exe has the same line (`0x004E19F0` at `0x004FDB33`, the attraction's `+0x2B8`), whose sum over the customers ring is its sideshow window's winners gauge
 (`0x004E1F20`); Game.exe's twin of that gauge, `0x5E71B0` (the ring `+0x220` over the customers ring `+0x110`), has no caller, so the original Theme Park Inc shows no winners gauge. OpenTPW's
-sideshow window (Theme Park World's) reads `WinnersRing` over `CustomersRing`, so a native guest's win now shows there as Theme Park World's guests' wins do. Theme Park Inc keeps no monthly winners
-count; `WinnersThisMonth` stays Theme Park World's.
+sideshow window (Theme Park World's table) therefore leaves its winners row blank in a Theme Park Inc park (`ParkHud.RowKinds`), as the original shows none; the native guests still raise
+`WinnersRing`, as the original raises its ring. Theme Park Inc keeps no monthly winners count; `WinnersThisMonth` stays Theme Park World's.
 
 **State 30's prankster mark** (`0x6187A6`): a guest with a prank code (`+0x1E4` nonzero) that boards the vehicle flags the tag tube's rows keyed by its id (`0x636B10`,
 `ThemeParkIncTagTube.DeleteKeyed`), as a dismissed staff member's are.
 
+**The guest's sex** (the P2 and P3a review follow-up, lead decision 2026-11-29): the mood animation (`0x60CDD0`), the score's `GenderSpecific` gate and the mood bands read the gender byte of
+the bank the guest's own sprite words name (`+0x34`, the category: its generation or a costume shop's; `+0x30`, the variant: its kid set draw, kept in `+0x248`, or the shop's). The gender bytes
+are the banks' ESP header byte `0x10D` (`0x68EA60` copies it into the bank's `+0x206`), which the level reads from the game data's ESP headers at its load whether or not the banks are drawn
+(`GuestSpriteAtlas.ReadThemeParkIncGenders`), so the saved and hashed sprite mode `+0x20` (hash word 3) no longer depends on loaded sprites. A rig without game data reads male.
+
 **Gated in P4a** (`[EXT:tpi-capability-gates]`; none of them draws):
 - thought 0x15 ("I pranked"): Theme Park Inc's thought object has it (`0x638960`'s table `0x638BD8`, entry 20: the descriptor `0x9B0D60`, priority 3, held 120 turns past its stamp at
-  `0x638980`), but OpenTPW draws a native guest's bubbles through Theme Park World's thought object (`[EXT:tpi-twp-guest-rules]`), whose id 21 is the staff's strike bubble;
+  `0x638980`), but OpenTPW draws a native guest's bubbles through Theme Park World's thought object (`[EXT:tpi-twp-guest-rules]`), whose id 21 is the staff's strike bubble. A separate later
+  package gives the native guests Theme Park Inc's own thought object (the table `0x638BD8` and its bubble timing), which brings thought 0x15 (lead decision, 2026-11-29);
 - the toilet victim's particle 0x26 (`0x60B700`): OpenTPW draws no Theme Park Inc particle for a guest.
 
 ## Save

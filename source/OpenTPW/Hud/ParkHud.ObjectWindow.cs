@@ -29,27 +29,31 @@ public sealed partial class ParkHud
 	private static readonly ObjectRowKind[] RideRows = { ObjectRowKind.Users, ObjectRowKind.Age, ObjectRowKind.Excitement, ObjectRowKind.Reliability, ObjectRowKind.Repair, ObjectRowKind.Life, ObjectRowKind.Scrap };
 	private static readonly ObjectRowKind[] ShopRows = { ObjectRowKind.Customers, ObjectRowKind.CostOfGoods, ObjectRowKind.Takings, ObjectRowKind.Profit, ObjectRowKind.Satisfaction, ObjectRowKind.Scrap, ObjectRowKind.Happiness };
 	private static readonly ObjectRowKind[] SideshowRows = { ObjectRowKind.Customers, ObjectRowKind.Winners, ObjectRowKind.Takings, ObjectRowKind.Profit, ObjectRowKind.Excitement, ObjectRowKind.Satisfaction, ObjectRowKind.Scrap, ObjectRowKind.Happiness };
+	// [BIN:TPI-EXE:0x5E71B0 winners gauge] Theme Park Inc's twin of 0x4e1f20 (its history object's winners ring +0x220 over the customers ring +0x110) has no caller, so the original shows no winners
+	// gauge: a Theme Park Inc park's sideshow window leaves that row blank, while the native guests still raise the ring (0x5E61D0)
+	private static readonly ObjectRowKind[] ThemeParkIncSideshowRows = SideshowRows.Select( kind => kind == ObjectRowKind.Winners ? ObjectRowKind.None : kind ).ToArray();
 	private static readonly UIStrings[] RideLabels = { UIStrings.UsersLastMonth, UIStrings.Age, UIStrings.Excitement, UIStrings.Reliability, UIStrings.StateOfRepair, UIStrings.RemainingLife, UIStrings.ScrapValue };
 	private static readonly UIStrings[] ShopLabels = { UIStrings.CustomersLastMonth, UIStrings.CostOfGoods, UIStrings.TakingsLastMonth, UIStrings.ProfitLastMonth, UIStrings.CustomerSatisfaction, UIStrings.ShopScrapValue, UIStrings.LocalHappiness };
 	private static readonly UIStrings[] SideshowLabels = { UIStrings.SideshowCustomersLastMonth, UIStrings.WinnersLastMonth, UIStrings.SideshowTakingsLastMonth, UIStrings.SideshowProfitLastMonth,
 		UIStrings.SideshowExcitement, UIStrings.SideshowCustomerSatisfaction, UIStrings.SideshowScrapValue, UIStrings.SideshowLocalHappiness };
+	private static readonly UIStrings[] ThemeParkIncSideshowLabels = SideshowLabels.Select( label => label == UIStrings.WinnersLastMonth ? UIStrings.Blank : label ).ToArray();
 
 	/// <summary>Whether the row kind is a red-to-green gauge (the type-9 value controls of the tables).</summary>
 	internal static bool IsGaugeRow( ObjectRowKind kind ) => kind is ObjectRowKind.Excitement or ObjectRowKind.Reliability or ObjectRowKind.Repair or ObjectRowKind.Life or ObjectRowKind.Satisfaction or ObjectRowKind.Happiness or ObjectRowKind.Winners;
 
-	/// <summary>The row kinds of the table's stats frame, in row order.</summary>
-	internal static IReadOnlyList<ObjectRowKind> RowKinds( int category ) => category switch
+	/// <summary>The row kinds of the table's stats frame, in row order; a Theme Park Inc park's sideshow has no winners row (<paramref name="themeParkInc"/>).</summary>
+	internal static IReadOnlyList<ObjectRowKind> RowKinds( int category, bool themeParkInc = false ) => category switch
 	{
 		(int)BuildCategory.Rides => RideRows,
-		(int)BuildCategory.Sideshows => SideshowRows,
+		(int)BuildCategory.Sideshows => themeParkInc ? ThemeParkIncSideshowRows : SideshowRows,
 		_ => ShopRows
 	};
 
-	/// <summary>The UITEXT labels of the table's stats frame, in row order.</summary>
-	internal static IReadOnlyList<UIStrings> RowLabels( int category ) => category switch
+	/// <summary>The UITEXT labels of the table's stats frame, in row order; a Theme Park Inc park's sideshow leaves the winners label blank.</summary>
+	internal static IReadOnlyList<UIStrings> RowLabels( int category, bool themeParkInc = false ) => category switch
 	{
 		(int)BuildCategory.Rides => RideLabels,
-		(int)BuildCategory.Sideshows => SideshowLabels,
+		(int)BuildCategory.Sideshows => themeParkInc ? ThemeParkIncSideshowLabels : SideshowLabels,
 		_ => ShopLabels
 	};
 
@@ -126,11 +130,12 @@ public sealed partial class ParkHud
 	/// <summary>The stats of an object in the row order of its window; a row without a value or a kind is blank.</summary>
 	private IReadOnlyList<ObjectStat> ObjectStats( OriginalObject item )
 	{
-		var kinds = RowKinds( item.Entry.WhichUIType );
-		var labels = RowLabels( item.Entry.WhichUIType );
+		var economy = Status.EconomySource as ParkEconomy;
+		var themeParkInc = economy?.Rules.ThemeParkInc ?? GameEditions.IsThemeParkInc;
+		var kinds = RowKinds( item.Entry.WhichUIType, themeParkInc );
+		var labels = RowLabels( item.Entry.WhichUIType, themeParkInc );
 		var rows = new ObjectStat[kinds.Count];
 		var state = LiveState( item );
-		var economy = Status.EconomySource as ParkEconomy;
 		var window = WindowValues( item );
 		for ( var index = 0; index < rows.Length; index++ )
 			rows[index] = ObjectStatOf( item, kinds[index], state, economy, labels[index], window );

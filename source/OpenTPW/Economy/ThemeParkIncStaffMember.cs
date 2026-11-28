@@ -328,6 +328,10 @@ public sealed class ThemeParkIncStaffMember : IThemeParkIncWalker
 		}
 	}
 	bool IThemeParkIncWalker.SetDestSuccessfully { get => Wandered; set => Wandered = value; }
+	// [BIN:TPI-EXE:0x609E20 effect cell] an entertainer's or a guard's +0xE4 is the effect cell it stored (EffectCell); every other member's is the current cell's word
+	ushort IThemeParkIncWalker.LastRecordedMapId => Role is ThemeParkIncStaffRole.Entertainer or ThemeParkIncStaffRole.Guard
+		? (ushort)EffectCell
+		: ThemeParkIncGuestSettings.CellWord( Navigation!.Cell.X, Navigation.Cell.Y );
 	/// <summary>
 	/// Presentation: the walk position at the start of the member's last update and the tick it was taken, for the draw point's interpolation over the turn. It is <c>mPreviousX/Y</c>
 	/// (<c>+0x1A8</c>/<c>+0x1AC</c>), the copy the speed step <c>0x60BC90</c> takes before the walk step.

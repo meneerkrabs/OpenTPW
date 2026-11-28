@@ -1503,6 +1503,7 @@ to his own point. A native guest's digest no longer hashes its heading floats, m
 removed. No checked-in pin holds a Theme Park Inc run, so no pinned value changes; Theme Park World is unchanged (every `DeterminismTests` pin, the `BuildStepsTests` digests and the save-digest pins
 hold), and a Theme Park World save writes none of the new members.
 
-The route requests to a point of the arrival and leaving walks (`RouteToPoint`, `RouteToStopPoint`, tp.exe `0x4FA5F0`) now open with the stranded gate their original has, as the route request to a cell
-(`0x4FA530`) already did: a guest whose mark is set and still held is refused before anything is written, and the mark is cleared otherwise. Every Theme Park World pin, the `BuildStepsTests` digests,
-`GuestMeasurementTests`, the `PathBuilderTests` and `PathAssetTests` runs and the extension pins hold: no pinned run asks for one of these walks for a stranded guest.
+In a Theme Park Inc park the route requests to a point of the default path's arrival and leaving walks (`RouteToPoint`, `RouteToStopPoint`) now open as Game.exe's `0x60B8E0` does, with the stranded gate
+and the accurate destination words. In a Theme Park World park they are unchanged (the counter call alone, as in NV4): tp.exe's `0x4FA5F0` has the same gate, but its partner, the walk step's clear of the
+mark at `0x4FA30B`, is not ported to Theme Park World's walk, and both belong to one Theme Park World follow-up with a pin check ([TPI-NAVIGATOR.md](reverse/TPI-NAVIGATOR.md), "Theme Park World gaps").
+No Theme Park World code path, digest or pin changes in NV5.

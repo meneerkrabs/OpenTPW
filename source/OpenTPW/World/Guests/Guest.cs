@@ -433,6 +433,7 @@ public sealed class Guest : IThemeParkIncWalker
 			(HeadingX, HeadingY) = ThemeParkIncWalkStep.Vector( value );
 		}
 	}
+	ushort IThemeParkIncWalker.LastRecordedMapId => ThemeParkIncGuestSettings.CellWord( Navigation.Cell.X, Navigation.Cell.Y );
 	bool IThemeParkIncWalker.SetDestSuccessfully
 	{
 		get => Tpi?.Wandered ?? false;

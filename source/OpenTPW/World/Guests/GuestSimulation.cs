@@ -1847,15 +1847,14 @@ public sealed partial class GuestSimulation : IRideVisitorHost, IGuardGuests
 
 	/// <summary>A route request to a random point of <paramref name="cell"/> (the two sub-cell bytes are world draws in tp.exe, <c>0x00516330</c>); false when the walk search fails.</summary>
 	// [BIN:TPW-EXE:0x00500BD0 stop walk draws] the cell pick and the two sub-cell bytes (0x00500AD0, 0x00500BD0) are world draws (0x00516330), taken here from the park's one world generator (WorldRng) in the original's order: the pick, then x, then y
-	// [BIN:TPW-EXE:0x00500BAE stop walk request] the route request 0x004FA5F0 after the draws: its stranded gate (PassesStrandedGate; its counter call 0x004FA5FE counts in a park with Theme Park Inc's
-	// navigator, ParkCellMap.NextStamp), the destination words, SetDest
+	// [BIN:TPW-EXE:0x00500BAE stop walk request] the route request 0x004FA5F0 after the draws (OpenPointRoute: its counter call 0x004FA5FE; in a park with Theme Park Inc's navigator Game.exe's 0x60B8E0
+	// with its stranded gate and destination words), then SetDest
 	private bool RouteToStopPoint( Guest guest, (int X, int Y) cell )
 	{
 		var byteX = (int)(random.NextWord() & 0xFF);
 		var byteY = (int)(random.NextWord() & 0xFF);
-		if ( !PassesStrandedGate( guest ) )
+		if ( !OpenPointRoute( guest, cell, byteX, byteY ) )
 			return false;
-		(guest.AccurateDestX, guest.AccurateDestY) = ((cell.X << 8) | byteX, (cell.Y << 8) | byteY);
 		var (x, y) = GuestNavigation.BytePoint( cell, byteX, byteY );
 		var found = guest.Navigation.Navigate( Grid.Cells, x, y );
 		guest.HasWaypoint = true;

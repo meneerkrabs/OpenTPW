@@ -29,6 +29,7 @@ public class ThemeParkIncNativeWalkTests
 		public float PreviousSpeed { get; set; }
 		public int SpriteAngle { get; set; }
 		public bool SetDestSuccessfully { get; set; }
+		public ushort LastRecordedMapId => ThemeParkIncGuestSettings.CellWord( Walk.Cell.X, Walk.Cell.Y );
 	}
 
 	/// <summary>

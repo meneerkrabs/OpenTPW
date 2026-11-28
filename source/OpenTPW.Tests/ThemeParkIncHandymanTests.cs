@@ -418,6 +418,28 @@ public class ThemeParkIncHandymanTests
 	}
 
 	/// <summary>
+	/// The economy-level refusal (ParkSaveFile's edition checks, the NV5 review): a park save whose placed Theme Park Inc staff member has no native walk storage (a save from before NV5) is refused with
+	/// the message the guests' check gives, before any other staff check.
+	/// </summary>
+	[TestMethod]
+	public void AParkSaveWithAStaffWalkFromBeforeTheNativeStorageIsRefused()
+	{
+		var economy = ScienceEconomy();
+		var grid = Row( economy );
+		grid.Cells.EdgeRules = WalkEdgeRules.ThemeParkInc;
+		var world = new ThemeParkIncStaffWorld( grid );
+		Hire( economy, world, (2, 5) );
+		var json = System.Text.Json.Nodes.JsonNode.Parse( ParkSaveFile.Serialize( economy ) )!;
+		ParkSaveFile.Validate( ParkSaveFile.Deserialize( System.Text.Encoding.UTF8.GetBytes( json.ToJsonString() ) ) );
+		System.Text.Json.Nodes.JsonObject MemberWorld( System.Text.Json.Nodes.JsonNode root ) =>
+			root["TpiStaff"]!["Members"]!.AsArray().Select( member => member?["World"] ).OfType<System.Text.Json.Nodes.JsonObject>().Single();
+		var withoutWalk = json.DeepClone();
+		Assert.IsTrue( MemberWorld( withoutWalk ).Remove( "Walk" ) );
+		Assert.AreEqual( ParkSaveFile.NativeWalkStorageMissing, Assert.ThrowsException<InvalidDataException>(
+			() => ParkSaveFile.Validate( ParkSaveFile.Deserialize( System.Text.Encoding.UTF8.GetBytes( withoutWalk.ToJsonString() ) ) ) ).Message, "a save from before NV5" );
+	}
+
+	/// <summary>
 	/// The wander flag <c>+0xE8</c> of a staff member: a patrol whose route on Theme Park Inc's rules succeeds sets it, as the guest's does, and the save keeps it in the member's world.
 	/// </summary>
 	[TestMethod]
@@ -457,6 +479,7 @@ public class ThemeParkIncHandymanTests
 			world.Update( economy, member, ++turn );
 		Assert.IsFalse( member.Navigation!.Arrived, "mid-walk" );
 		var block = ThemeParkIncNativeWalk.Write( member );
+		Assert.AreEqual( ThemeParkIncGuestSettings.CellWord( member.Navigation!.Cell.X, member.Navigation.Cell.Y ), block.LastRecordedMapId, "a handyman's +0xE4 is his current cell's word" );
 		var directory = Directory.CreateTempSubdirectory( "opentpw-tpi-native-load-" );
 		var path = Path.Combine( directory.FullName, "science.json" );
 		ParkSaveFile.Save( path, economy );

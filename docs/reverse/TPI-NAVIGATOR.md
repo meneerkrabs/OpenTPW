@@ -344,7 +344,7 @@ navigator OpenTPW's walk cannot hold, whose cell bytes are not the navigator's p
 
 **Derived, not stored.** mLastRecordedMapId `+0xE4` is written by the constructor with the cell word and by the walk step's effect cell, and read by the effect-cell test. For a guest and a
 handyman OpenTPW derives it from the current cell; OpenTPW's snapshots do not store it, and `ThemeParkIncNativeWalk.Write` derives it from the walker's current cell (lead decision, NV5). For an
-entertainer or a guard `+0xE4` is the effect cell `0x609E20` stored, which OpenTPW keeps as the staff member's `EffectCell`: the native writer must emit `EffectCell` for those roles. The park writer's later phases
+entertainer or a guard `+0xE4` is the effect cell `0x609E20` stored, which OpenTPW keeps as the staff member's `EffectCell`: the native writer emits `EffectCell` for those roles (`IThemeParkIncWalker.LastRecordedMapId`). The park writer's later phases
 carry a loaded block's value through, with the sprite and thought members.
 
 **Verified.** The oracle targets `tpi-exe-person-record` (both halves of `0x609170` with the re-route stubbed: 500 blocks byte-equal, `walk_reading.person_load`) and `tpi-exe-person-reroute` (the load
@@ -364,6 +364,19 @@ steering step, the speed setter, the navigator serializer or the person serializ
 route [R, O: the NV3 targets allow neither routine]. The wander and the fallback draw the world generator `0x6493E0` only (the draws above) and never `rand()` [R, O: `tpi-exe-wander` runs
 the generator and allows no `rand()`].
 
+## Theme Park World gaps
+
+Theme Park World differences these phases found and left alone, because each moves Theme Park World results and needs its own change with a pin check:
+
+- **The stranded gate of the route request to a point and the walk step's clear of the mark, together.** tp.exe's `0x4FA5F0` opens with the same gate as `0x4FA530` (`0x4FA5FE..0x4FA63E`), and the walk step
+  clears `+0x198` on every call (`0x4FA30B`). OpenTPW's Theme Park World walk has neither (`RouteToPoint` and `RouteToStopPoint` call the counter only, `OpenPointRoute`; the walk step keeps the mark). The
+  gate alone would refuse walks tp.exe lets through (a mark that the walk step would have cleared), so both are one change. A Theme Park Inc park has both since NV3 and NV5.
+- **The walk at the game thread's control word 0x7F** (above, "The square root", and the walk step's interval): Theme Park World's walk keeps the exact root and the double-precision interval.
+- **The staff patrol's step count draw** comes after `0x506F30` in Theme Park World's staff (`StaffWorldSimulation.Patrol`) where tp.exe draws it first (NV4).
+
 ## Later phases
 
-- The park writer (its plan's N2 onwards) calls `ThemeParkIncNativeWalk.LoadAll` and `SaveAndReRoute` and writes the chain links (N6/N7), after which `CellSerial` can be derived.
+- **An obligation of the park writer's phase N2 onwards (decision N-1).** Today an in-game Science save (OpenTPW's own resume) does not re-route the live session, where the original's save half does
+  (`0x609756` jumps to `0x609B3B`, then the re-route `0x609B55`) and so changes the session that goes on after a save. The native writer must save each person through
+  `ThemeParkIncNativeWalk.SaveAndReRoute`, in the original's save order, and the native loader must load through `LoadAll`; from then on a native save re-routes the live session as the original's does.
+- The park writer writes the chain links (N6/N7), after which `CellSerial` can be derived.

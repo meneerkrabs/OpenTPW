@@ -25,6 +25,11 @@ internal interface IThemeParkIncWalker
 	int SpriteAngle { get; set; }
 	/// <summary><c>mSetDestSuccessfully</c> (<c>+0xE8</c>): the wander flag.</summary>
 	bool SetDestSuccessfully { get; set; }
+	/// <summary>
+	/// <c>mLastRecordedMapId</c> (<c>+0xE4</c>) as the save half writes it: derived from the walker's current cell for a guest and a handyman, and for an entertainer or a guard the effect cell
+	/// <c>0x609E20</c> stored (docs/reverse/TPI-NAVIGATOR.md, "Derived, not stored").
+	/// </summary>
+	ushort LastRecordedMapId { get; }
 }
 
 /// <summary>
@@ -144,14 +149,13 @@ internal static class ThemeParkIncNativeWalk
 	/// <summary>
 	/// The walk members of the person block (<see cref="ThemeParkIncPersonRecord"/>) as the save half writes them from the live walker: the cell bytes (the position &gt;&gt; 8), the accurate destination, the
 	/// speed words, the navigator's record, the turn's start, the stranded mark, the wander flag and the heading word. The other members are <paramref name="rest"/>'s; without it they are zero but for
-	/// <c>mLastRecordedMapId</c> (<c>+0xE4</c>), which OpenTPW derives from the walker's current cell (the lead's decision for NV5): the constructor <c>0x608F00</c> writes the cell word there and the walk step's
-	/// effect-cell test reads and rewrites it, which OpenTPW reads from the current cell; the park writer's later phases carry a loaded block's value through.
+	/// <c>mLastRecordedMapId</c> (<c>+0xE4</c>, <see cref="IThemeParkIncWalker.LastRecordedMapId"/>: the current cell's word, or an entertainer's or a guard's effect cell); the park writer's later phases
+	/// carry a loaded block's value through.
 	/// </summary>
 	internal static ThemeParkIncPersonRecord Write( IThemeParkIncWalker walker, ThemeParkIncPersonRecord? rest = null )
 	{
 		var walk = walker.Walk;
-		var (cellX, cellY) = walk.Cell;
-		var record = rest ?? new ThemeParkIncPersonRecord { Navigator = new byte[SaveNavigation.Bytes], LastRecordedMapId = ThemeParkIncGuestSettings.CellWord( cellX, cellY ) };
+		var record = rest ?? new ThemeParkIncPersonRecord { Navigator = new byte[SaveNavigation.Bytes], LastRecordedMapId = walker.LastRecordedMapId };
 		return record with
 		{
 			X = unchecked( (ushort)(walk.X >> 8) ),

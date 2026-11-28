@@ -342,8 +342,9 @@ live walker. OpenTPW's own resume file is not the original's save: it restores a
 live session after a save runs only in the native writer's path (`SaveAndReRoute`), and the load's re-route only in the native loader's (`LoadAll`): the scope the lead confirmed for NV5. A block whose
 navigator OpenTPW's walk cannot hold, whose cell bytes are not the navigator's position >> 8, or whose wander flag is above 1 (the game stores 0 or 1), is refused.
 
-**Derived, not stored.** mLastRecordedMapId `+0xE4` is written by the constructor with the cell word and by the walk step's effect cell, and read only by the effect-cell test, which OpenTPW
-derives from the current cell; OpenTPW's snapshots do not store it, and `ThemeParkIncNativeWalk.Write` derives it from the walker's current cell (lead decision, NV5). The park writer's later phases
+**Derived, not stored.** mLastRecordedMapId `+0xE4` is written by the constructor with the cell word and by the walk step's effect cell, and read by the effect-cell test. For a guest and a
+handyman OpenTPW derives it from the current cell; OpenTPW's snapshots do not store it, and `ThemeParkIncNativeWalk.Write` derives it from the walker's current cell (lead decision, NV5). For an
+entertainer or a guard `+0xE4` is the effect cell `0x609E20` stored, which OpenTPW keeps as the staff member's `EffectCell`: the native writer must emit `EffectCell` for those roles. The park writer's later phases
 carry a loaded block's value through, with the sprite and thought members.
 
 **Verified.** The oracle targets `tpi-exe-person-record` (both halves of `0x609170` with the re-route stubbed: 500 blocks byte-equal, `walk_reading.person_load`) and `tpi-exe-person-reroute` (the load

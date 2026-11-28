@@ -148,11 +148,12 @@ public sealed class ThemeParkIncAdvisorSettings : IEquatable<ThemeParkIncAdvisor
 
 	public override bool Equals( object? obj ) => Equals( obj as ThemeParkIncAdvisorSettings );
 
+	// A fixed fold rather than System.HashCode, whose seed differs per process (DeterminismTests bans it in simulation code).
 	public override int GetHashCode()
 	{
-		var hash = new HashCode();
+		var hash = 17;
 		foreach ( var word in words )
-			hash.Add( word );
-		return hash.ToHashCode();
+			hash = unchecked( hash * 31 + word );
+		return hash;
 	}
 }

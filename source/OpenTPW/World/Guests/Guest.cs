@@ -324,6 +324,8 @@ public sealed class Guest : IThemeParkIncWalker
 	/// refused by the stranded test, which the re-route after a save and after a load (<c>0x609B55</c>, <see cref="ThemeParkIncNativeWalk"/>) walks to again. Written by every route request and the wander;
 	/// stored natively for Theme Park Inc's own guests (navigator phase NV5). 0 until the first request (the person constructor <c>0x608F00</c> does not write it).
 	/// </summary>
+	// [EXT:original-undefined-reads] the person constructor 0x608F00 leaves +0x28/+0x2A as the allocator's arena held them, which the re-route after a save or a load (0x609B55) reads for a person that
+	// never asked for a route: 0 here, a possible original value (fresh arena memory), and the native writer emits 0
 	internal int AccurateDestX, AccurateDestY;
 	public int LastAttractionId { get; internal set; }
 	/// <summary>The attractions the guest used last, newest first (guest <c>+480..+486</c>); the score divides by 5, 4, 3 or 2 for the first match. 0 = empty slot.</summary>

@@ -197,6 +197,8 @@ public sealed class GuestNavigation
 	/// <summary><c>+0xB8</c>: a route search of this walk failed; the walk step reports stuck (2).</summary>
 	public bool Stuck;
 	/// <summary><c>+0x48</c>: the cell map's stamp counter when the walk was last set up (<see cref="ParkCellMap.BlockStamp"/>).</summary>
+	// [EXT:original-undefined-reads] the constructor 0x63ED10 (tp.exe 0x50FFE0) does not write +0x48, so a navigator that never set a walk up holds the allocator's arena there (the save writes it,
+	// tp.exe's debug heap shows 0xCDCDCDCD): 0 here, the value of fresh arena memory; nothing reads it before a set-up writes it
 	public int Stamp;
 	/// <summary><c>+0x54</c>: the waypoints of the last search; <see cref="Count"/> (<c>+0x58</c>) of them are buffered.</summary>
 	public int PathCount;
@@ -240,6 +242,7 @@ public sealed class GuestNavigation
 	/// they held (the constructor leaves them as the allocator's memory held them; OpenTPW starts them at 0). follow_path subtracts the passed waypoint's slot from <see cref="Ahead"/>
 	/// (<c>0x63D2F5</c>, tp.exe <c>0x50EFAC</c>), which on the last buffered waypoint is a stale slot the refill's set-up then overwrites.
 	/// </summary>
+	// [EXT:original-undefined-reads] the slots the constructor leaves unwritten (the save writes them, follow_path subtracts a stale one before the refill writes the sum again): 0 here
 	public readonly int[] SubpathDist = new int[BufferedWaypoints];
 	/// <summary>
 	/// The leading slots of <c>+0x64</c> (<see cref="Buffer"/>) a set-up or refill has written: the rest hold the constructor's zero (its element constructor <c>0x63D820</c>, tp.exe

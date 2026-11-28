@@ -295,6 +295,7 @@ public sealed class ThemeParkIncStaffMember : IThemeParkIncWalker
 	/// The accurate destination words <c>+0x28</c>/<c>+0x2A</c> (<c>mAccurateDestX/Y</c>): the point of the last route request (the staff route <c>0x62EB10</c> through <c>0x60B8E0</c>, the cell steer
 	/// <c>0x60B7F0</c>, the wander's off-path tries), which the handyman's arrival on litter stands on (<c>0x60BD80</c>) and the re-route after a save and a load walks to (<see cref="ThemeParkIncNativeWalk"/>).
 	/// </summary>
+	// [EXT:original-undefined-reads] unwritten by the person constructor 0x608F00 (see Guest.AccurateDestX): 0 until the first route request
 	internal int AccurateDestX, AccurateDestY;
 	/// <summary>
 	/// The wander flag <c>+0xE8</c> (<c>mSetDestSuccessfully</c>): set by the wander destination <c>0x609F70</c> when its final staff route or an off-path try sets a walk (<c>0x60A5D2</c>, <c>0x60A8C1</c>), never

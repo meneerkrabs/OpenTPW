@@ -18,6 +18,7 @@ The fifth and last phase of the Theme Park Inc navigator port (NV5). A Theme Par
   - the guests' body animation: Theme Park World's sprite programs for the walk and the run (Theme Park Inc's sprite commit is presentation and not ported), and Theme Park World's sprite pass for the staff;
   - the thought bubbles: their timing and drawing follow Theme Park World's bubble rules, and the "too messy" thought reads the litter census through Theme Park World's analyser blocks (the same census as the original's, without Theme Park Inc's block size);
   - the guests' reactions to the weather spells, over Theme Park Inc's data.
+- **Lead decisions.** The accurate destination of a person that never asked for a route, which the original leaves as unwritten memory, starts at 0 under the existing `[EXT:original-undefined-reads]`, as do the navigator members the previous phases left unwritten; the label's row lists the new uses. The person block's last-recorded-map word is derived from the walker's current cell. OpenTPW's own resume stays a verbatim continuation: the original's re-route after a save or a load runs only in the native park writer's and loader's paths.
 
 No new approximation or label is added, and no C runtime `rand()` is reached from the person serializer or its re-route.
 

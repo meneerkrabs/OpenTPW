@@ -227,6 +227,8 @@ public class ThemeParkIncNativeWalkTests
 		ThemeParkIncNativeGuestTests.Turns( live, 41 );
 		var saved = ParkResumeJson.Deserialize<GuestSimulationSnapshot>( ParkResumeJson.Serialize( live.CaptureSnapshot() ) )!;
 		var blocks = live.Guests.Select( guest => ThemeParkIncNativeWalk.Write( guest ) ).ToArray();
+		// mLastRecordedMapId (+0xE4) is derived from the walker's current cell (lead decision, NV5)
+		Assert.IsTrue( live.Guests.Zip( blocks ).All( pair => pair.Second.LastRecordedMapId == ThemeParkIncGuestSettings.CellWord( pair.First.Navigation.Cell.X, pair.First.Navigation.Cell.Y ) ) );
 		var reference = Restored( saved );
 		ThemeParkIncNativeWalk.LoadAll( reference.Grid, reference.Guests.Zip( blocks, ( guest, block ) => ((IThemeParkIncWalker)guest, block) ), freshProcess: true );
 		var reroutes = reference.Grid.Cells.StampCounter;

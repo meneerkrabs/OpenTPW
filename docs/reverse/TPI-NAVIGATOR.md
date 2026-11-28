@@ -140,7 +140,7 @@ cannot be held and is refused, as is one with fewer written slots than its buffe
 **Unwritten members.** The constructor leaves `+0x48` and the subpath_dist slots as the allocator's arena (`0x7CA070`, no fill) held them, so a person that has never set a walk up
 carries indeterminate bytes there; tp.exe's saves show its debug heap's `0xCDCDCDCD` in unused slots. Nothing observable reads them before a set-up writes them (follow_path's
 comparison with `+0x48` and its subtraction of a slot come only after a successful set-up, and a stale slot's subtraction is overwritten by the refill), so any value there is a
-possible original outcome. OpenTPW starts them at 0, the value of fresh arena memory, and NV5's native writer will emit 0 there.
+possible original outcome. OpenTPW starts them at 0, the value of fresh arena memory, and NV5's native writer will emit 0 there (`[EXT:original-undefined-reads]`, since NV5).
 
 **In a Theme Park Inc park** (the switch `--tpi-native-walk` of NV2 and NV3, the default since NV4) a walk is native (`GuestNavigation.Native`): its new members join the digest; a guest starts with the constructor's caps
 (0x3333, 0x6666) until its first speed step; and the guest and staff snapshots carry the walk's record in the optional member `NativeRecord`, written for a native walk of either
@@ -300,7 +300,8 @@ block stamp zeroed (§2.3 of the plan): a guest whose mark is above that counter
 **Every SetDest writes the accurate destination first.** Every Theme Park Inc SetDest (`0x60A5B3`, `0x60A756`, `0x60A891`, `0x60B884`, `0x60B950`) is preceded by the write of `+0x28`/`+0x2A`: the
 wander's final guest route (`0x60A597`), the off-path search (`0x60A73A`, `0x60A86F`), the route request to a cell (`0x60B85E`, `0x60B880`) and to a point (`0x60B92A`, `0x60B94C`). OpenTPW keeps the words
 on every walker (`Guest.AccurateDestX/Y`, `ThemeParkIncStaffMember.AccurateDestX/Y`) and writes them at those points. The person constructor `0x608F00` does not write them; a person that never routed
-re-routes on load to whatever the arena held. OpenTPW starts them at 0, as NV2 does for the navigator's unwritten members (a possible original outcome; the native writer emits 0 there).
+re-routes on load to whatever the arena held. OpenTPW starts them at 0, as NV2 does for the navigator's unwritten members (a possible original outcome; the native writer emits 0 there), under
+`[EXT:original-undefined-reads]` (lead decision, NV5).
 
 **The placement `0x60BD80`.** The handyman's arrival at his litter puts him at his accurate destination: position = the words << 8, velocity 0 (`0x63EE50`), mPrevious = the position (`0x63EF10`), and the
 chain update `0x637B70` (`ThemeParkIncStaffWorld.PlaceAtAccurateDestination`). Before NV5 OpenTPW kept his velocity there.
@@ -337,11 +338,13 @@ destination words; a staff member's digest is his park save, which now holds the
 
 **The load semantics for the park writer.** `ThemeParkIncNativeWalk.Load` is the load half on one walker (the members verbatim, then the re-route with the park's counter and block stamps as they stand),
 `LoadAll` the loader's pass (a fresh process: the counter and the block stamps zeroed, then each person in load order), and `SaveAndReRoute` / `ReRouteAfterSave` the save half with N-1's re-route of the
-live walker. OpenTPW's own resume file is not the original's save: it restores a walker verbatim and does not re-route (a continuation), and saving it leaves the live session as it was. A block whose
+live walker. OpenTPW's own resume file is not the original's save: it restores a walker verbatim and does not re-route (a continuation), and saving it leaves the live session as it was. N-1's re-route of the
+live session after a save runs only in the native writer's path (`SaveAndReRoute`), and the load's re-route only in the native loader's (`LoadAll`): the scope the lead confirmed for NV5. A block whose
 navigator OpenTPW's walk cannot hold, whose cell bytes are not the navigator's position >> 8, or whose wander flag is above 1 (the game stores 0 or 1), is refused.
 
-**Not stored.** mLastRecordedMapId `+0xE4` (written by the constructor with the cell word and by the walk step's effect cell; read only by the effect-cell test, which OpenTPW derives from the current cell)
-and the sprite and thought members belong to the park writer's later phases, which carry them through the block.
+**Derived, not stored.** mLastRecordedMapId `+0xE4` is written by the constructor with the cell word and by the walk step's effect cell, and read only by the effect-cell test, which OpenTPW
+derives from the current cell; OpenTPW's snapshots do not store it, and `ThemeParkIncNativeWalk.Write` derives it from the walker's current cell (lead decision, NV5). The park writer's later phases
+carry a loaded block's value through, with the sprite and thought members.
 
 **Verified.** The oracle targets `tpi-exe-person-record` (both halves of `0x609170` with the re-route stubbed: 500 blocks byte-equal, `walk_reading.person_load`) and `tpi-exe-person-reroute` (the load
 half with the real re-route and then the save half: 200 persons, the counter fresh and running, marks held, released and above the counter, routes found and not) agree with `walk_reading.py`

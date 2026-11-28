@@ -6,7 +6,7 @@ in phases (the plan is kept outside the repository). This note records what each
 The port runs on the shared `Guest` records inside the shared `GuestSimulation` sweep, for the guests that carry a Theme Park Inc record
 (`Guest.Tpi`, `ThemeParkIncGuestRecord`). The hidden switch `GuestSimulation.ThemeParkIncNativeGuests` turns it on, either from the command line
 (`--tpi-native-guests`) or from a test. The switch is **off by default**. With it off, Theme Park Inc guests keep Theme Park World's rules
-(`[EXT:tpi-twp-guest-rules]`), and Theme Park World and the default Theme Park Inc park behave exactly as before. Phase P4 turns the switch on by default.
+(`[EXT:tpi-twp-guest-rules]`), and Theme Park World and the default Theme Park Inc park behave exactly as before. Phase P4b turns the switch on by default.
 
 The walk step, the route search, the wander and the speed stay Theme Park World's under `[EXT:tpi-twp-guest-rules]`, as for the staff.
 
@@ -20,12 +20,13 @@ The walk step, the route search, the wander and the speed stay Theme Park World'
 | `World/Guests/ThemeParkInc/GuestSimulation.ThemeParkInc.cs` | the setter, the dispatch, the pre-update, the weather rule, the thought pick, the constructor's tail, the P1 states |
 | `World/Guests/ThemeParkInc/GuestSimulation.ThemeParkIncArrivals.cs` | the arrival guest, the vehicle dispatch, the pick-up test |
 | `World/Guests/ThemeParkInc/GuestSimulation.ThemeParkIncIdle.cs` | phase P2: idle (state 6), the spot animation, the bin search, the wander (7), the walk to a bin (9), the removal message |
+| `World/Guests/ThemeParkInc/GuestSimulation.ThemeParkIncPranks.cs` | phase P4a: the walks to a bin (10) and to a plant (11) for a prank, the plant search, the prank tail, the toilet prank's priming and victim |
 | `World/Guests/ThemeParkInc/GuestSimulation.ThemeParkIncQueues.cs` | phase P3a: the walk to a ride (13), the queue (14), the queue step (15), the queue functions and the ride's calls |
 | `World/Guests/ThemeParkInc/GuestSimulation.ThemeParkIncVisit.cs` | phase P3b: being loaded (16), the script's admission (17), the object's control (20), the exit, the use routine and its outcome, being unloaded (19) |
 | `Economy/ParkEconomy.ThemeParkIncVisits.cs` | phase P3b: the economy's bookings of a native use (the income, the cost, the goods, the thing words) |
 | `World/Guests/ThemeParkInc/GuestSimulation.ThemeParkIncDecisions.cs` | phase P3a: the major decision `0x610080`, the minor decision `0x6114B0`, the score's inputs |
 | `World/Guests/ThemeParkInc/ThemeParkIncAttractionScore.cs` | the attraction score `0x6101E0` (pure), the x87 single rounding |
-| `World/Guests/ThemeParkInc/IThemeParkIncGuestWorld.cs` | what the native guests read of the park: the object list's bins, shows and attractions, a thing by id and its type, the entertainers |
+| `World/Guests/ThemeParkInc/IThemeParkIncGuestWorld.cs` | what the native guests read of the park: the object list's bins, shows, plants and attractions, a thing by id and its type, the entertainers |
 | `World/Level.ThemeParkIncGuests.cs` | the level's side of that view, rebuilt after a placement or a removal, and the removal message's hook |
 | `World/Guests/ThemeParkInc/ThemeParkIncGuestSnapshot.cs` | the save block (an optional member of guest snapshot schema 9) |
 
@@ -156,7 +157,6 @@ The verdict cases of state 4:
 
 **Not ported, gated under `[EXT:tpi-capability-gates]`:**
 - the tutorial tips of state 5 (advice 0x207 and 0x208 in the first `FirstHour.Minutes`, `0x650890`);
-- state 30's mark of a prankster in the tag system (`0x636B10`, phase P4);
 
 **The balloon's litter** (phase P3b) drops wherever a held balloon (`+0x294`) goes with litter: the umbrella's carrying out (`0x61413A`, inline), state 20's entry at an umbrella shop
 (`0x61A7D4`) and the balloon prank (`0x61507C`), the last two through `0x613D00(1)`. The type is the colour's (`+0x2A0`) entry of `0x9D0614`: 9, 0xC, 0xB and 0xA, Theme Park Inc's burst
@@ -182,12 +182,13 @@ the cell word (`0x5D8DCF`) and drawn twice (`0x5D8E14`, `0x5D8E42`). The countdo
    retail): `+0x2B1 = 0`, then the switch `0x615414` on the prank code − 1:
    - 0 (code 1): `A % 100` below `StinkbombLikelihood`: a stinkbomb (litter 8), the sound 0xCF and the tail;
    - 1 (code 2): the toilet meter 80 and `+0x29C = 1`, which shuts the gate for good;
-   - 2 (code 3): the bin search of radius 6 (its route requests included); a bin whose `VAR_PRANKED` (10) is 0 becomes the target `+0x204` and the update ends (`0x61510A`), state
-     10's entry gated (below); no bin goes on;
+   - 2 (code 3): the bin search of radius 6 (its route requests included); a bin whose `VAR_PRANKED` (10) is 0 becomes the target `+0x204`, state 10 follows (phase P4a) and the update
+     ends (`0x61510A`); no bin goes on;
+   - 3 (code 4, phase P4a): the plant search `0x618EF0` of radius 6; a plant becomes the target, state 11 follows and the update ends (`0x615148`); no plant goes on;
    - 4 (code 5, which no birth gives): litter `A % 5 + 1`, the code 0, state 7 and the tail;
+   - 5 (code 6): a guest on the cell holding a balloon loses it, and the tail with kind 6 (phase P3b, below);
    - 6 and 7 (codes 7 and 8, 16 of the 20 adult entries of the prank table): the stand animation 3 (`0x60B6E0`) and the update ends (`0x6151C8`, `0x615188`) with no draw and
-     no decision; the entries of 25 and 24 and their words are gated (below);
-   - 3 and 5: gated (below).
+     no decision; the entries of 25 and 24 and their words are gated (below).
 
    The tail `0x614F14` posts the prank message (`ThemeParkIncPrankPosted`: kind 1, 5 or 6 and the guest's id) and adds 1 to happiness; the update goes on.
 8. **Decision on `A & 3` `0x61523F`.**
@@ -219,15 +220,12 @@ text. The freeze itself: not in the queue states (`0x61AC40`), on a park cell (`
 is 23), state 23 and the heading 0. It is UI only and is not ported in P2; state 23's handler (P1) is.
 
 **Gated in P2** (`[EXT:tpi-capability-gates]`; none of them draws):
-- the prank switch's state entries: 10 after a bin is found (the walk to the bin for the prank `0x617140`, phase P4: the guest keeps its target and walk and stays idle), and 25 and 24
-  after rumours or whinging (phase P5: the guest stays idle, and the words `+0x1E8` = `WhingeDuration` and `+0x2B0` = 0, which only those states read, are not held; the thought 0x12
-  is not shown). The update ends where the original's does, so the draws match;
-- case 3, the plant search `0x618EF0` (with the fire test `0x618F30`, phase P4), is read as finding no plant: a prankster of code 4 within six cells of a plant goes on to the decision
-  where the original's update ends (state 11), so the draws differ there;
+- the prank switch's state entries 25 and 24 after rumours or whinging (phase P5: the guest stays idle, and the words `+0x1E8` = `WhingeDuration` and `+0x2B0` = 0, which only those states
+  read, are not held; the thought 0x12 is not shown). The update ends where the original's does, so the draws match. Phase P4a ported the entries of 10 and 11 and the plant search;
 - case 5 (the balloon prank) is ported in phase P3b, when the visit's balloon shop gives native guests balloons: the guest's cell's thing chain, head first, is searched for another guest
   holding a balloon (`+0x294` or `+0x298`); that guest loses it (`0x613D00(1)`, with its litter, above) and the tail runs with kind 6;
 - the walk to another guest (`0x619240`) and the infodesk (`0x618B60`, state 12), phase P5;
-- the prank thought 0x15 ("I pranked", held 120 turns): the bubbles are Theme Park World's, which has no such thought;
+- the prank thought 0x15 ("I pranked"; phase P4a below);
 - the removal message's ride and queue branches. Phase P3a ports the queue branch and the major decision's ride scan (below); phase P3b ports the ride branch (state 0x14): the rider's
   model back (mode 1 when a ride that draws it kept it) and the sound 0x80, then the small step and idle like every other target.
 
@@ -401,10 +399,8 @@ counter `0x5D81F0` (`0x60AFFD`) and clears the stranded mark `+0x1B0` when the r
 No world draw is taken in 16, 19 or 20's entry; 17's entry takes one; the outcome takes one per nonzero hunger and thirst effect and one to three in the appearance step.
 
 **Gated in P3b** (`[EXT:tpi-capability-gates]`; none of them draws):
-- the toilet prank (state 6's case 1 sets `+0x29C`) is phase P4's: the toilet visit's priming of the thing's `+0x3C` (and its +1 happiness and thought 0x15) is not made, so no toilet is ever
-  primed and the victim's branch (`0x5E78E0(2000)`, the prank message with kind 2, the big happiness step, illness 95) is not reached; `+0x29C` stays set;
-- the history object's rings the visit raises besides the declined ring `+0x4C8`: `+0x550` (a small portion), `+0x220` (`0x5E61D0`) and the four mood rings `+0x2A8`, `+0x440`, `+0x330`,
-  `+0x3B8` (SAVE-940: OpenTPW keeps only the three price rings and the walk-away count);
+- the history object's rings the visit raises besides the declined ring `+0x4C8` and the winners ring `+0x220` (phase P4a): `+0x550` (a small portion) and the four mood rings `+0x2A8`, `+0x440`,
+  `+0x330`, `+0x3B8` (SAVE-940: OpenTPW keeps only the three price rings and the walk-away count). Phase P4a ported the toilet prank;
 - the analyser's balloon, costume and umbrella counters (`+0x18`, `+0x1C`, `+0x20` of `0x64EAC0`): no ported reader.
 
 `[EXT:tpi-no-maintenance-wear]` keeps the toilet's wear: a relief visit's `0x5E78E0` (the repair word `+0x54` by the toilet byte and its RegionFX rows 1 and 6) is not made.
@@ -426,6 +422,49 @@ reachable: a script can take a guest and let it off before the guest's own updat
 into state 20 with no ride holding it and stays stuck, and a save of that park is refused ("state 20 but no attraction holds it aboard"). There is no crash, and the switch-off paths are not
 affected. The ghost's later fate in the original is being researched before a decision.
 
+## Phase P4a: pranks on bins, plants and toilets
+
+Phase P4a ports the pranks behind the switch; P4b turns the switch on.
+
+**The prank switch's cases.** Case 2 (code 3) enters state 10 after the bin search found a bin whose `VAR_PRANKED` (10) is 0; case 3 (code 4) enters state 11 after the plant search found a plant;
+both set the target `+0x204` first and end the update. Neither entry (`0x61AA49`) writes a mode. Case 5 (code 6, the balloon prank) was ported in phase P3b and is unchanged.
+
+**The plant search `0x618EF0`.** The object list's plants (the thing flag `+0x42` bit 0x1000, `UsageInfo.RequiresWatering`, tested as `+0x43` bit 0x10 in the loop body from `0x618F30`), the nearest
+below the radius whose `VAR_PRANKED` (13) and `VAR_ONFIRE` (12) are 0 (vegetation.rse), whose drop fallback `0x5E9320` (the path cell beside the plant's footprint nearest the guest; it writes
+that cell's queue link, as for the gardener) gives a cell and that the route request `0x60B7F0` to that cell reaches. As in the bin search, every closer plant makes its own fallback and route
+request, so a failed request after a found plant leaves the walk on the failed one. It draws nothing.
+
+**State 10 `0x617140`, the walk to a bin for a prank.** Stuck: idle. Arrived with a target of 0: nothing, the guest stays in state 10 (unreachable: the removal message clears a target only with
+state 6). Arrived at a bin whose `VAR_PRANKED` is set: idle. Otherwise the bin's `VAR_BOMB` (2) becomes 1 (the bin script takes it from there), a bin whose `VAR_CONTENTS` (4) reaches its
+`VAR_FIRERISK` (12) moves its RegionFX row 8 to row 9 (not made: `[EXT:tpi-no-maintenance-wear]`, as in state 9), then the prank tail with kind 3 and idle. No draw.
+
+**State 11 `0x617440`, the walk to a plant for a prank.** Stuck: idle. Arrived with a target of 0 (unlike state 10) or at a plant whose `VAR_PRANKED` is set: idle. Otherwise the plant's `VAR_SETFIRE`
+(11) becomes 1 (vegetation.rse lights its fire objects and sets `VAR_ONFIRE`), then the prank tail with kind 4 and idle. No draw.
+
+**The prank tail `0x614F14`** (repeated inline by states 10 and 11): thought 0x15, the prank message (`0x436DD0` with the template `0x93E6B0`, the kind and the guest's id;
+`ThemeParkIncPrankPosted`) and happiness + 1. Nothing listens to the message until phase P6 ports the guard's chase.
+
+**The toilet prank `0x612FD7`.** State 6's case 1 sets the toilet meter to 80 and `+0x29C` (phase P2). The relief visit then:
+1. a toilet whose thing word `+0x3C` (`mBooby`) is set makes the visitor its victim: the toilet's wear by 2000 (not made, `[EXT:tpi-no-maintenance-wear]`), the prank message with kind 2 and the word as
+   the prankster's id (`ThemeParkIncToiletPrankPosted`), the word cleared (`0x613AF0(0)`), `BigHappinessChange` lost, illness 95 and the particle 0x26; the relief's illness test that follows
+   cures the 95 for −50;
+2. a visitor whose `+0x29C` is set primes the toilet with its own id, clears `+0x29C`, gains 1 and thinks thought 0x15.
+The word lives on the economy's object (`ParkObjectState.ThemeParkIncPrimedBy`) and rides the save (`TpiPrimedBy`).
+
+**The winners line.** Every successful use (the byte `+0x21B` set: a ride, a shop or a sideshow alike) raises the history object's daily winners ring `+0x220` (`0x5E61D0`, called from the use
+routine at `0x611ACB`). tp.exe has the same line (`0x004E19F0` at `0x004FDB33`, the attraction's `+0x2B8`), whose sum over the customers ring is its sideshow window's winners gauge
+(`0x004E1F20`); Game.exe's twin of that gauge, `0x5E71B0` (the ring `+0x220` over the customers ring `+0x110`), has no caller, so the original Theme Park Inc shows no winners gauge. OpenTPW's
+sideshow window (Theme Park World's) reads `WinnersRing` over `CustomersRing`, so a native guest's win now shows there as Theme Park World's guests' wins do. Theme Park Inc keeps no monthly winners
+count; `WinnersThisMonth` stays Theme Park World's.
+
+**State 30's prankster mark** (`0x6187A6`): a guest with a prank code (`+0x1E4` nonzero) that boards the vehicle flags the tag tube's rows keyed by its id (`0x636B10`,
+`ThemeParkIncTagTube.DeleteKeyed`), as a dismissed staff member's are.
+
+**Gated in P4a** (`[EXT:tpi-capability-gates]`; none of them draws):
+- thought 0x15 ("I pranked"): Theme Park Inc's thought object has it (`0x638960`'s table `0x638BD8`, entry 20: the descriptor `0x9B0D60`, priority 3, held 120 turns past its stamp at
+  `0x638980`), but OpenTPW draws a native guest's bubbles through Theme Park World's thought object (`[EXT:tpi-twp-guest-rules]`), whose id 21 is the staff's strike bubble;
+- the toilet victim's particle 0x26 (`0x60B700`): OpenTPW draws no Theme Park Inc particle for a guest.
+
 ## Save
 
 The guest snapshot stays at schema 9. A native guest writes an optional block `GuestSnapshot.Tpi` (`ThemeParkIncGuestSnapshot`) with every field of
@@ -437,7 +476,7 @@ The snapshot also records whether the park ran the native machine, in the option
 - a save with native blocks into a park running with the switch off (its guests would need the native machine);
 - a save without the member, or with it false, into a Theme Park Inc park running with the switch on (its guests run Theme Park World's rules).
 
-A restore also refuses a native guest in a state this build cannot run (10..12, 18, 21 and 24..26, or a spot animation 8 that returns to one), so a save of a later phase or an edited save never
+A restore also refuses a native guest in a state this build cannot run (12, 18, 21 and 24..26, or a spot animation 8 that returns to one; phase P4a added 10 and 11), so a save of a later phase or an edited save never
 stops a guest's update mid-tick. A native guest in a queue state (14..17, or 8 returning to one) must be in the list of the ride it names and no other guest may be; a guest in 17 must also be named
 by the ride's written loading slot or held by the ride; a guest in 20 must be held by the ride it names; no other native guest may be held. Phase P3a adds no saved field. Phase P2 adds one
 optional member to the block, the wander flag `+0xE8` (`Wandered`; absent in a phase P1 save, whose guests never wandered), and phase P3b five: the fee word `+0x1B4` (`Fee`), the use flag
@@ -469,17 +508,21 @@ The level reads these settings (`GuestSettings.TpiNative`) only when the switch 
   No mismatch (see the oracle README). Phase P3b's `tools/ppc-analysis/oracle_x86/tpi_guest_visit_oracle.py` adds states 16 (`0x617F80`), 17 (the entry roll through the setter and the
   handler `0x61A21D`), 20's entry (`0x61A77E`), 19 (`0x618380`) and the use routine `0x6118D0` with its payment step, its outcome `0x612740` and the match step `0x611DA0` (the meters, the words,
   the bookings, the records and the draws; the gated rings and counters recorded but not compared): no mismatch over 40 rounds (1,000 cases each).
-- `ThemeParkIncNativeGuestTests`, `ThemeParkIncNativeIdleTests`, `ThemeParkIncNativeQueueTests`, `ThemeParkIncNativeVisitTests` and `ThemeParkIncGuestSettingsTests` cover the rig behaviour
+- Phase P4a adds to `tpi_guest_states_oracle.py` the prank switch's cases 3 and 5 in state 6's round, states 10 (`0x617140`) and 11 (`0x617440`) and the plant search `0x618EF0` (natively,
+  over random object lists, with the drop fallback and the route stubbed), and to `tpi_guest_visit_oracle.py` the toilet prank (a primed toilet and a pending prank) and the winners ring
+  `0x5E61D0`: no mismatch over 40 rounds.
+- `ThemeParkIncNativeGuestTests`, `ThemeParkIncNativeIdleTests`, `ThemeParkIncNativeQueueTests`, `ThemeParkIncNativeVisitTests`, `ThemeParkIncNativePrankTests` and `ThemeParkIncGuestSettingsTests` cover the rig behaviour
   (with `OPENTPW_TEST_TPI_NATIVE_WALK=1` all four native rigs walk with Theme Park Inc's navigator),
   the draws, the saves (a guest saved mid-ride, a phase P3a rider refused) and the shipped values; the visit tests hold the oracle's reading of the use routine for a balloon shop, a sideshow won
   and lost, a costume put on and taken off, an umbrella shop and a relief visit (fresh, worn and ill); `ThemeParkIncPlayTests.NativeGuestsChooseQueueAndBoardTheScienceRides` runs native guests in the
   prebuilt Science park until one has boarded, ridden and been let off;
   `ThemeParkIncPerformerTests` runs the entertainer reaction against a hired, placed and performing entertainer of the retail Science economy.
 
-## Phases after P3b
+## Phases after P4a
 
 - P3b (done): the visit, above; the information desk's part of the score comes with P5.
-- P4: pranks, then the switch-over. Once the switch is on by default, a Science save made with it off (every save before then) is refused by the
-  mismatch rule above; P4 has to document that refusal in `docs/PARK-SAVES.md`.
+- P4a (done): the pranks, above.
+- P4b: the switch-over. Once the switch is on by default, a Science save made with it off (every save before then) is refused by the mismatch rule above; P4b has to document that refusal in
+  `docs/PARK-SAVES.md`.
 - P5: infodesk, whinging and rumours.
 - P6: the guard's chase, carry and first aid.

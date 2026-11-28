@@ -67,7 +67,7 @@ compared with the original game. How to extract the CD cabinets and start it:
 [RUNNING.md](RUNNING.md#theme-park-inc-level-viewer-experimental).
 
 The hidden developer switch `--tpi-native-guests` (off by default) runs Theme Park Inc's own guest state machine for the parts ported so far
-(arrival, the ticket booth and leaving; [TPI-GUESTS.md](reverse/TPI-GUESTS.md)); without it the guests keep Theme Park World's rules
+(arrival, the ticket booth and leaving, idle and litter, the ride choice, the queue and the visit, and the pranks on bins, plants and toilets; [TPI-GUESTS.md](reverse/TPI-GUESTS.md)); without it the guests keep Theme Park World's rules
 (`[EXT:tpi-twp-guest-rules]`). Saves made with and without it cannot be continued with the other setting
 ([PARK-SAVES.md](PARK-SAVES.md#experimental-science-continuation-on-desktop)).
 

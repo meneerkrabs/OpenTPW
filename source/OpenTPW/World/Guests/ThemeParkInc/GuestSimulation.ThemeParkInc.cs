@@ -891,12 +891,15 @@ public sealed partial class GuestSimulation
 	/// </summary>
 	// [BIN:TPI-EXE:0x618790 state 30] 0x650130 == 4: +0x1E4 nonzero marks the tag system's records (0x64EA60 -> 0x636B10, the tag tube's refresh), 0x60B700(0x13, 0, 0) and the destroy 0x637C40; 1, 2 or 3:
 	// c0 = BusStopA, c1 = c0 + 1; the guest's cell on either returns; else R1 & 1 picks c1 or c0, R2 and R3 low bytes the point, 0x60B8E0 (unread), setter(0x16); any other status nothing
-	// [EXT:tpi-capability-gates] the tag tube's mark of a prankster's records (0x636B10) is not made: the tag system reads prank reports, which phase P4 ports
+	// [BIN:TPI-EXE:0x6187A6 prankster leaves] +0x1E4 (the prank code) nonzero: 0x64EA60 (the tag system) -> 0x636B10(the guest's id, 0x6375C0): the tag tube's rows keyed by the guest are flagged
+	// (phase P4a; IGuestPayments.ThemeParkIncPranksterLeaves)
 	private void UpdateTpiWaitingToBePickedUp( Guest guest, ThemeParkIncGuestRecord tpi )
 	{
 		var status = ReadArrivalVehicle();
 		if ( status == 4 )
 		{
+			if ( guest.TpiPrankCode is not (null or 0) )
+				Payments?.ThemeParkIncPranksterLeaves( unchecked( (ushort)guest.Id ) );
 			Beamed?.Invoke( guest );
 			guest.State = GuestState.Gone;
 			return;

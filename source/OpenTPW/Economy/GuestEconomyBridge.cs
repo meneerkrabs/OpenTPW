@@ -130,6 +130,8 @@ public sealed class GuestEconomyBridge : IGuestPayments, IParkGuestStatistics, I
 			Economy().PrimeThemeParkIncToilet( instance, guestId );
 	}
 
+	public void ThemeParkIncPranksterLeaves( ushort guestId ) => Economy().TpiTagTube?.DeleteKeyed( guestId );
+
 	public int ThemeParkIncGoodsCost( IRideVisitorBridge attraction ) =>
 		instances.TryGetValue( attraction.AttractionId, out var instance ) ? Economy().ThemeParkIncGoodsCostOf( instance ) : 0;
 

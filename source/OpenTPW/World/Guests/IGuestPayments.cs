@@ -78,6 +78,8 @@ public interface IGuestPayments
 	int ThemeParkIncPrimedBy( IRideVisitorBridge attraction ) => 0;
 	/// <summary>Writes the thing word <c>+0x3C</c>: a prankster primes the toilet with its id, a victim's visit clears it (0); dropped without an economy record (phase P4a).</summary>
 	void PrimeThemeParkIncToilet( IRideVisitorBridge attraction, int guestId ) { }
+	/// <summary>A guest with a prank code leaves on the vehicle (state 30, <c>0x6187A6</c>): the tag tube's rows keyed by its id are flagged (<c>0x636B10</c>; phase P4a).</summary>
+	void ThemeParkIncPranksterLeaves( ushort guestId ) { }
 	/// <summary>A shop's cost of goods for one sale (<c>0x5E63E0</c>); 0 without an economy record.</summary>
 	int ThemeParkIncGoodsCost( IRideVisitorBridge attraction ) => 0;
 	/// <summary>The challenge events of a guest the attraction took (state 20's entry <c>0x61A77E</c>).</summary>

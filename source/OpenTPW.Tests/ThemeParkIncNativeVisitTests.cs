@@ -364,6 +364,76 @@ public sealed class ThemeParkIncNativeVisitTests
 	/// Every positive single from 2^-32 to 2^32 (every quotient a fidiv of two 32-bit words can give) has its double at least 3 double ulps from a midpoint between two singles, so the two
 	/// roundings agree; the two closest quotients round to the singles an 80-digit reference gives.
 	/// </summary>
+	/// <summary>The error bound of DetMath.Log2 against the exact logarithm, in double ulps (FreeBSD e_log.c: "the error is always less than 1 ulp"; measured below).</summary>
+	private const int DetMathLog2MaxUlps = 1;
+
+	/// <summary>
+	/// The error bound of the x87's ratio <c>fyl2x(q) / fyl2x(2)</c> against the exact log₂, in double ulps: two logarithms with 64-bit significands and an extended division err by a few units of
+	/// 2^-64 relative, far below one double ulp (2^-52 relative).
+	/// </summary>
+	private const int ExtendedRatioMaxUlps = 1;
+
+	/// <summary>
+	/// DetMath.Log2 against an exact reference (a 240-bit fixed-point atanh series): over every binary exponent from −32 to 31 at 1024 evenly spread significands, the two quotients closest to a rounding
+	/// boundary and 4096 random singles, its double never strays more than <see cref="DetMathLog2MaxUlps"/> ulp from the exact log₂, the bound the play gain's exhaustive argument rests on.
+	/// </summary>
+	[TestMethod]
+	public void DetMathLog2StaysWithinOneUlpOfTheExactLogarithm()
+	{
+		const int Precision = 240;
+		var one = System.Numerics.BigInteger.One << Precision;
+		System.Numerics.BigInteger Atanh2( System.Numerics.BigInteger numerator, System.Numerics.BigInteger denominator )
+		{
+			// ln((d + n) / (d − n)) = 2 atanh(n / d), as a fixed-point number
+			var y = (numerator << Precision) / denominator;
+			var square = (y * y) >> Precision;
+			var term = y;
+			var sum = System.Numerics.BigInteger.Zero;
+			for ( var k = 1; !term.IsZero; k += 2 )
+			{
+				sum += term / k;
+				term = (term * square) >> Precision;
+			}
+			return 2 * sum;
+		}
+		var ln2 = Atanh2( 1, 3 );
+		var singles = new List<float>();
+		for ( var exponent = -32; exponent < 32; exponent++ )
+			for ( var step = 0; step < 1024; step++ )
+				singles.Add( MathF.ScaleB( 1f + step / 1024f, exponent ) );
+		singles.Add( BitConverter.Int32BitsToSingle( 0x40207AB9 ) );
+		singles.Add( BitConverter.Int32BitsToSingle( 0x3EA07AB9 ) );
+		var random = new Random( 0x1062 );
+		for ( var index = 0; index < 4096; index++ )
+			singles.Add( BitConverter.Int32BitsToSingle( random.Next( BitConverter.SingleToInt32Bits( MathF.ScaleB( 1f, -32 ) ), BitConverter.SingleToInt32Bits( MathF.ScaleB( 1f, 32 ) ) ) ) );
+		var worst = 0.0;
+		foreach ( var value in singles )
+		{
+			var bits = BitConverter.SingleToInt32Bits( value );
+			var mantissa = (bits & 0x7FFFFF) | 0x800000;
+			var exponent = ((bits >> 23) & 0xFF) - 127;
+			// log₂(m × 2^e) = e + ln(m) / ln 2 with m = mantissa / 2^23: ln(m) = 2 atanh((mantissa − 2^23) / (mantissa + 2^23))
+			var exact = (System.Numerics.BigInteger)exponent * one + (Atanh2( mantissa - 0x800000, mantissa + 0x800000 ) << Precision) / ln2;
+			var port = DetMath.Log2( value );
+			if ( port == 0 )
+			{
+				Assert.IsTrue( exact.IsZero, $"{value}" );
+				continue;
+			}
+			var portBits = BitConverter.DoubleToInt64Bits( Math.Abs( port ) );
+			var portExponent = (int)((portBits >> 52) & 0x7FF) - 1075;
+			var portMantissa = (portBits & 0xFFFFFFFFFFFFFL) | (1L << 52);
+			var portFixed = (System.Numerics.BigInteger)portMantissa * (portExponent + Precision >= 0 ? System.Numerics.BigInteger.One << (portExponent + Precision) : 1)
+				>> (portExponent + Precision >= 0 ? 0 : -(portExponent + Precision));
+			if ( port < 0 )
+				portFixed = -portFixed;
+			var ulp = System.Numerics.BigInteger.One << (portExponent + Precision);
+			worst = Math.Max( worst, (double)System.Numerics.BigInteger.Abs( portFixed - exact ) / (double)ulp );
+		}
+		Assert.IsTrue( worst <= DetMathLog2MaxUlps, $"the worst error was {worst} ulp" );
+		Assert.IsTrue( worst > 0.4, $"the reference resolves the rounding error of a double ({worst} ulp)" );
+	}
+
 	[TestMethod]
 	public void TheWonPlaysRatioRoundsAsTheExtendedQuotientForEveryQuotient()
 	{
@@ -387,6 +457,9 @@ public sealed class ThemeParkIncNativeVisitTests
 			closest[part] = nearest;
 		} );
 		Assert.AreEqual( 3, closest.Min(), "no quotient's logarithm lies within 3 double ulps of a single's rounding boundary" );
+		// the argument: DetMath.Log2's double lies within DetMathLog2MaxUlps of the exact log₂ (DetMathLog2StaysWithinOneUlpOfTheExactLogarithm), and the x87's ratio of two 64-bit-significand
+		// logarithms within ExtendedRatioMaxUlps of it; a double at least 3 ulps from every midpoint therefore rounds to the single both readings round to
+		Assert.IsTrue( closest.Min() > DetMathLog2MaxUlps + ExtendedRatioMaxUlps, "the margin covers both readings' error bounds" );
 		// the two quotients at 3 ulps (0x40207AB9, 0x3EA07AB9): log2 = 1.32624417543411195085... and -1.67375582456588804914... (80 digits)
 		Assert.AreEqual( 1.3262441158294678f, (float)DetMath.Log2( BitConverter.Int32BitsToSingle( 0x40207AB9 ) ) );
 		Assert.AreEqual( -1.6737558841705322f, (float)DetMath.Log2( BitConverter.Int32BitsToSingle( 0x3EA07AB9 ) ) );
@@ -486,6 +559,47 @@ public sealed class ThemeParkIncNativeVisitTests
 				var mirror = new WorldRng( 0 );
 				ParkLitter.ThemeParkIncSpriteOffset( mirror, 5, 0 );
 				Assert.AreEqual( mirror.State, atThePrank, "the reseed 0x649430(cell word) and the draws 0x5D8E14, 0x5D8E42" );
+			}
+		}
+	}
+
+	/// <summary>
+	/// The third burst-balloon litter site (state 20's entry, <c>0x61A7C7..0x61A7E4</c>): a guest that takes a balloon (model or countdown) into an umbrella shop loses it through <c>0x613D00(1)</c>, the
+	/// model's litter on its cell (the world generator reseeded with the cell word and drawn twice) and <c>MediumHappinessChange</c>; at any other attraction only the model is put away (the countdown kept).
+	/// </summary>
+	[TestMethod]
+	public void AGuestTakingABalloonIntoAnUmbrellaShopBurstsItAndLittersItsCell()
+	{
+		foreach ( var (name, appearance, model, countdown) in new[] { ("umbrella shop", 3, true, 100u), ("countdown only", 3, false, 40u), ("other attraction", 0, true, 100u) } )
+		{
+			var (rig, world, _) = Rig( takesGuests: false );
+			var simulation = rig.Simulation;
+			var litter = new ParkLitter { ThemeParkInc = true, World = () => simulation.World };
+			simulation.Litter = litter;
+			world.Terms = world.Terms with { AppearanceEffect = appearance };
+			var (guest, tpi) = Native( rig, 5, 0 );
+			(tpi.HoldsBalloon, tpi.BalloonCountdown, tpi.BalloonColour, tpi.Target) = (model, countdown, 2, Thing);
+			simulation.World.Reseed( 777 );
+			simulation.SetThemeParkIncState( guest, tpi, ThemeParkIncGuestStates.UnderObjectControl );
+			var mirror = new WorldRng( 0 );
+			ParkLitter.ThemeParkIncSpriteOffset( mirror, 5, 0 );
+			switch ( name )
+			{
+				case "umbrella shop":
+					Assert.AreEqual( (false, 0u, 35f), (tpi.HoldsBalloon, tpi.BalloonCountdown, guest.Happiness), name );
+					Assert.AreEqual( LitterType.BurstBalloon3, litter.TypeAt( 5, 0 ), "colour 2: the type 0xB (0x9D0614) on the guest's cell" );
+					Assert.AreEqual( mirror.State, simulation.World.State, "the drop's reseed 0x649430(cell word) and its two draws" );
+					break;
+				case "countdown only":
+					Assert.AreEqual( (false, 0u, 35f), (tpi.HoldsBalloon, tpi.BalloonCountdown, guest.Happiness), name );
+					Assert.AreEqual( LitterType.None, litter.TypeAt( 5, 0 ), "no model: 0x613D0E skips the float-away and the litter" );
+					Assert.AreEqual( 777u, simulation.World.State, name );
+					break;
+				default:
+					Assert.AreEqual( (false, 100u, 50f), (tpi.HoldsBalloon, tpi.BalloonCountdown, guest.Happiness), "0x4E3E90(+0x294) and +0x294 = 0: the countdown kept" );
+					Assert.AreEqual( LitterType.None, litter.TypeAt( 5, 0 ), name );
+					Assert.AreEqual( 777u, simulation.World.State, name );
+					break;
 			}
 		}
 	}

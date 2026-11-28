@@ -365,4 +365,51 @@ public class LinkedAccessWanderTests
 		Assert.AreEqual( StaffThoughts.NoDestination, member.Thought, "his thought is the search's failure, not the guest's Confused" );
 		Assert.AreEqual( stamp, staffGrid.Cells.StampCounter, "nothing is stamped" );
 	}
+
+	/// <summary>A guest stranded at the dead end (mark set, surroundings unstamped) on a map with the given edge test, and the route request to a point.</summary>
+	private static (GuestSimulation Simulation, Guest Guest, Func<bool> Route) StrandedAtDeadEnd( WalkEdgeRules rules )
+	{
+		var guestGrid = AccessGrid( "4" );
+		guestGrid.Cells.SetType( Outside.X, Outside.Y, ParkCellTypes.Exit );
+		var (simulation, guest) = ImportDecidingGuest( guestGrid );
+		Assert.IsFalse( Wander( simulation, guest ) );
+		Assert.AreNotEqual( 0, guest.StrandedMark, "the guest is marked stranded" );
+		guestGrid.Cells.EdgeRules = rules;
+		var route = typeof( GuestSimulation ).GetMethod( "RouteToPoint", BindingFlags.NonPublic | BindingFlags.Instance )!;
+		return (simulation, guest, () => (bool)route.Invoke( simulation, [guest, guest.Navigation.Cell, 0x40, 0x40] )!);
+	}
+
+	/// <summary>
+	/// [BIN:TPI-EXE:0x60B8E0 route to a point] in a park with Theme Park Inc's navigator the route request to a point opens with the stranded gate: a stranded guest whose surroundings are still unstamped is
+	/// refused before anything is written (its walk and its mark kept), and a guest without a mark has the request made with its destination words (the NV4 review).
+	/// </summary>
+	[TestMethod]
+	public void InAThemeParkIncParkARouteToAPointRefusesAStrandedGuest()
+	{
+		var (_, guest, route) = StrandedAtDeadEnd( WalkEdgeRules.ThemeParkInc );
+		var mark = guest.StrandedMark;
+		var walk = (guest.Navigation.TargetX, guest.Navigation.TargetY, guest.Navigation.Count);
+		Assert.IsFalse( route(), "a held mark refuses" );
+		Assert.AreEqual( (mark, walk), (guest.StrandedMark, (guest.Navigation.TargetX, guest.Navigation.TargetY, guest.Navigation.Count)), "nothing is written" );
+		guest.StrandedMark = 0;
+		route();
+		Assert.AreEqual( (0, ((guest.Navigation.Cell.X << 8) | 0x40, (guest.Navigation.Cell.Y << 8) | 0x40)), (guest.StrandedMark, (guest.AccurateDestX, guest.AccurateDestY)),
+			"without a mark the request writes its destination words and sets the walk up" );
+	}
+
+	/// <summary>
+	/// In a Theme Park World park the route request to a point stays as before: no stranded gate (tp.exe 0x004FA5F0 has one, but its partner, the walk step's clear of +0x198 at 0x004FA30B, is not ported
+	/// to Theme Park World's walk; both belong to one Theme Park World follow-up with a pin check), so a stranded guest's request is made and its mark kept.
+	/// </summary>
+	[TestMethod]
+	public void InAThemeParkWorldParkARouteToAPointKeepsItsBehaviour()
+	{
+		var (_, guest, route) = StrandedAtDeadEnd( WalkEdgeRules.ThemeParkWorld );
+		var mark = guest.StrandedMark;
+		var (accurateX, accurateY) = (guest.AccurateDestX, guest.AccurateDestY);
+		route();
+		Assert.IsTrue( guest.HasWaypoint, "the walk is set up" );
+		Assert.AreEqual( (mark, accurateX, accurateY), (guest.StrandedMark, guest.AccurateDestX, guest.AccurateDestY), "the mark and the words are untouched" );
+		Assert.AreEqual( ((guest.Navigation.Cell.X << 16) + 0x4000, (guest.Navigation.Cell.Y << 16) + 0x4000), (guest.Navigation.TargetX, guest.Navigation.TargetY), "the walk goes to the point" );
+	}
 }

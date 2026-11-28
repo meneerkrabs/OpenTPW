@@ -125,11 +125,31 @@ public sealed partial class GuestSimulation
 	private const int ArrivalRowByte = 0xC8;
 
 	/// <summary>A route request to the point of a cell with the given sub-cell bytes (tp.exe <c>0x004FA5F0</c>); false when the walk search fails and the walk stands arrived and stuck.</summary>
-	// [BIN:TPW-EXE:0x004FA5FE route counter] the request raises the stamp counter first (0x004D8C50; Game.exe's 0x60B8E0 at 0x60B8F4): counted in a park with Theme Park Inc's navigator
-	// (ParkCellMap.NextStamp), where the default path's guests run these states; a Theme Park World park counts the edits only, so the call changes nothing there
+	// [BIN:TPW-EXE:0x004FA5FE route counter] the request raises the stamp counter first (0x004D8C50; Game.exe's 0x60B8E0 at 0x60B8F4) (OpenPointRoute)
+	/// <summary>
+	/// The opening of a route request to a point. In a park with Theme Park Inc's navigator (it counts the simulation's calls) it is Game.exe's <c>0x60B8E0</c>: the stranded gate
+	/// (<see cref="PassesStrandedGate"/>, a held mark refuses) and the accurate destination words. In a Theme Park World park it is the counter call alone, as before (NV4): tp.exe's <c>0x004FA5F0</c> has the same
+	/// gate, but its partner, the walk step's clear of <c>+0x198</c> on every call (<c>0x004FA30B</c>), is not ported to Theme Park World's walk, and porting the gate alone could refuse a walk tp.exe lets
+	/// through; both belong to one Theme Park World follow-up with a pin check (docs/reverse/TPI-NAVIGATOR.md, Theme Park World gaps).
+	/// </summary>
+	// [BIN:TPI-EXE:0x60B8E0 route to a point] the counter (0x60B8F4), the gate (0x60B8FF..), +0x2A/+0x28 (0x60B92A, 0x60B94C), then SetDest
+	private bool OpenPointRoute( Guest guest, (int X, int Y) cell, int byteX, int byteY )
+	{
+		if ( !Grid.Cells.CountsSimulationCalls )
+		{
+			Grid.Cells.NextStamp();
+			return true;
+		}
+		if ( !PassesStrandedGate( guest ) )
+			return false;
+		(guest.AccurateDestX, guest.AccurateDestY) = ((cell.X << 8) | byteX, (cell.Y << 8) | byteY);
+		return true;
+	}
+
 	private bool RouteToPoint( Guest guest, (int X, int Y) cell, int byteX, int byteY )
 	{
-		Grid.Cells.NextStamp();
+		if ( !OpenPointRoute( guest, cell, byteX, byteY ) )
+			return false;
 		var (x, y) = GuestNavigation.BytePoint( cell, byteX, byteY );
 		var found = guest.Navigation.Navigate( Grid.Cells, x, y );
 		guest.HasWaypoint = true;

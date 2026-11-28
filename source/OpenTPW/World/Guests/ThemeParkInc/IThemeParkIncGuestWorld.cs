@@ -7,6 +7,12 @@ namespace OpenTPW;
 /// </summary>
 public readonly record struct ThemeParkIncThingView( ushort ThingId, (int X, int Y) Cell, ushort EntranceWord, int Angle, float StandX, float StandY, int[]? Variables )
 {
+	/// <summary>
+	/// What the drop's fallback <c>0x5E9320</c> reads of the thing (its thing cell, angle, shape and map offset), which the plant search <c>0x618EF0</c> hands it (phase P4a); null for a view no search
+	/// takes there, whose fallback finds no cell.
+	/// </summary>
+	public ThemeParkIncStaffWorld.DropObject? Drop { get; init; }
+
 	/// <summary>A script variable (<c>0x6B0740</c>, <c>0x6B0C90</c>): 0 without a script or for an index outside its variables.</summary>
 	// [BIN:TPI-EXE:0x6B0C90 script variable] no subsystem, no instance or an index outside 0..+0x8C answers 0; else the instance's array (+0x1C) at the index
 	public int Variable( int index ) => Variables is { } variables && (uint)index < (uint)variables.Length ? variables[index] : 0;
@@ -58,8 +64,16 @@ public interface IThemeParkIncGuestWorld
 	/// <summary>The object list filtered to the things with the flag <c>+0x42</c> bit 0x80 (<c>UsageInfo.IsFireworks</c>, type <c>+0x1CC</c>): the shows.</summary>
 	IReadOnlyList<ThemeParkIncThingView> Shows();
 
-	/// <summary>The attraction thing with the id <paramref name="thingId"/>, or null when no attraction holds it (a bin state 9 walks to that has gone).</summary>
+	/// <summary>
+	/// The litter bin or plant with the thing id <paramref name="thingId"/>, or null when none holds it (a bin or plant states 9 to 11 walk to that has gone).
+	/// </summary>
 	ThemeParkIncThingView? Thing( ushort thingId );
+
+	/// <summary>
+	/// The object list filtered to the things with the flag <c>+0x42</c> bit 0x1000 (<c>UsageInfo.RequiresWatering</c>, the plants), newest first, as the plant search <c>0x618EF0</c> walks them
+	/// (phase P4a). None by default.
+	/// </summary>
+	IReadOnlyList<ThemeParkIncThingView> Plants() => [];
 
 	/// <summary>The placed entertainers in the entertainers' list order (world <c>+0x1EAB82</c> through <c>+0x5D0</c>, newest first).</summary>
 	IReadOnlyList<ThemeParkIncEntertainerView> Entertainers();

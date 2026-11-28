@@ -29,6 +29,15 @@ public sealed class ThemeParkIncNativeVisitTests
 		public void ThemeParkIncTakings( IRideVisitorBridge attraction, int fee ) => Log.Add( $"takings {fee}" );
 		public void ThemeParkIncCustomer( IRideVisitorBridge attraction ) => Log.Add( "customer" );
 		public void ThemeParkIncCostBooked( IRideVisitorBridge attraction, int amount ) => Log.Add( $"cost {amount}" );
+		public void ThemeParkIncWinner( IRideVisitorBridge attraction ) => Log.Add( "winner" );
+		public int Primed;
+		public readonly List<(Guest Victim, int Prankster)> Victims = new();
+		public int ThemeParkIncPrimedBy( IRideVisitorBridge attraction ) => Primed;
+		public void PrimeThemeParkIncToilet( IRideVisitorBridge attraction, int guestId )
+		{
+			Primed = guestId;
+			Log.Add( $"primed {guestId}" );
+		}
 		public int ThemeParkIncGoodsCost( IRideVisitorBridge attraction ) => 7;
 		public void ThemeParkIncRideAdmitted( IRideVisitorBridge attraction ) => Log.Add( "admitted" );
 		public void PriceTested( int category, int value ) => Records.Add( (category, value) );
@@ -112,7 +121,7 @@ public sealed class ThemeParkIncNativeVisitTests
 		} ) );
 		CollectionAssert.IsSubsetOf( new[] { 16, 17, 20, 19 }, states, "being loaded, waiting for the script, under its control, being unloaded" );
 		Assert.AreEqual( (88, 12), (guest.Money, tpi.FeesPaid), "0x6126D0: the purse falls and +0x1C4 rises by the fee" );
-		CollectionAssert.AreEqual( new[] { "admitted", "takings 12", "customer" }, payments.Log, "state 20's events, then the payment step and the customer" );
+		CollectionAssert.AreEqual( new[] { "admitted", "takings 12", "customer", "winner" }, payments.Log, "state 20's events, then the payment step, the customer and the winner (0x5E61D0)" );
 		Assert.AreEqual( (1, 1), (tpi.Byte21B, tpi.Words1EC[0]), "a win byte of 100 always wins the roll; a ride (WhichUIType 0) raises +0x1EC" );
 		Assert.IsTrue( tpi.UseSucceeded );
 		CollectionAssert.AreEqual( new[] { (int)Thing, 0, 0, 0 }, guest.UsedHistory );
@@ -185,7 +194,7 @@ public sealed class ThemeParkIncNativeVisitTests
 		CollectionAssert.AreEqual( new[] { 35f, 35f, 0f, 0f, 15f }, tpi.Words2D0.Select( BitConverter.Int32BitsToSingle ).ToArray(), "+0x2D0 .. +0x2E0" );
 		Assert.AreEqual( (true, 127u, 2), (tpi.HoldsBalloon, tpi.BalloonCountdown, tpi.BalloonColour), "the balloon: 50 × 255 / 100 and the colour draw" );
 		Assert.AreEqual( (true, 0, 1), (tpi.UseSucceeded, tpi.Words1EC[0], tpi.Words1EC[1]) );
-		CollectionAssert.AreEqual( new[] { "takings 12", "customer", "cost 7" }, payments.Log );
+		CollectionAssert.AreEqual( new[] { "takings 12", "customer", "cost 7", "winner" }, payments.Log, "a successful use of any kind raises the winners ring (0x611ACB)" );
 		CollectionAssert.AreEqual( new[] { (0xC, 200), (0x10, 200) }, payments.Records, "3 × (100 − 50) + 50 by the ingredient (Salt: 0xC) and the appearance (a balloon: 0x10)" );
 		Assert.AreEqual( 0, payments.Declined );
 		Assert.AreEqual( (ThemeParkIncGuestStates.SpotAnimation, 7), (tpi.State, tpi.Mode), "the mood above HappyDiffForVGood: a male parent's animation 7 (0x60FB30)" );
@@ -198,10 +207,12 @@ public sealed class ThemeParkIncNativeVisitTests
 	/// toilet 20 and illness 10, the world generator reseeded with 12345.
 	/// </summary>
 	private static (QueueTests.Rig Rig, World World, Payments Payments, Guest Guest, ThemeParkIncGuestRecord Tpi) UseCase( ThemeParkIncUseTerms use, int appearance = 0,
-		GuestNeeds satisfies = GuestNeeds.None, Action<Guest, ThemeParkIncGuestRecord>? setup = null, ThemeParkIncThingWords? words = null, double wear = 100 )
+		GuestNeeds satisfies = GuestNeeds.None, Action<Guest, ThemeParkIncGuestRecord>? setup = null, ThemeParkIncThingWords? words = null, double wear = 100, int primedBy = 0 )
 	{
 		var (rig, world, payments) = Rig( satisfies: satisfies );
 		payments.Words = words ?? payments.Words;
+		payments.Primed = primedBy;
+		rig.Simulation.ThemeParkIncToiletPrankPosted += ( victim, prankster ) => payments.Victims.Add( (victim, prankster) );
 		rig.Ride.WearGauge = wear;
 		world.Terms = world.Terms with { AppearanceEffect = appearance };
 		world.Use = use;
@@ -302,6 +313,28 @@ public sealed class ThemeParkIncNativeVisitTests
 		}
 	}
 
+	/// <summary>
+	/// The toilet prank (phase P4a, <c>0x612FD7</c>): a prankster's pending prank (<c>+0x29C</c>, state 6's case 1) primes the toilet with its id and gains 1; the next visitor is the victim: the prank
+	/// message with kind 2 and the prankster's id, the word cleared, −BigHappinessChange and illness 95, which the relief's illness test then cures for −50.
+	/// </summary>
+	[TestMethod]
+	public void AToiletPrankPrimesTheToiletAndTheNextVisitorIsItsVictim()
+	{
+		var plain = new ThemeParkIncUseTerms( 0, 0, 2, false, false, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 );
+		var (rig, _, payments, guest, tpi) = UseCase( plain, satisfies: GuestNeeds.Toilet, setup: ( guest, tpi ) => { guest.Toilet = 70; tpi.Word29C = 1; } );
+		Assert.AreEqual( (71f, 0f, 0, 1), (guest.Happiness, guest.Toilet, tpi.Word29C, payments.Primed), "10 + 25 (the match) + 1 (0x613290) + 35 (half the toilet byte); +0x3C = the id 1" );
+		CollectionAssert.AreEqual( new[] { "takings 12", "customer", "primed 1", "winner" }, payments.Log );
+		Assert.AreEqual( 12345u, rig.Simulation.World.State, "no draw" );
+
+		var (victimRig, _, victimPayments, victim, victimTpi) = UseCase( plain, satisfies: GuestNeeds.Toilet, primedBy: 77, setup: ( guest, _ ) => guest.Toilet = 70 );
+		Assert.AreEqual( (0f, 0f, 0f, 0), (victim.Happiness, victim.Nausea, victim.Toilet, victimPayments.Primed),
+			"10 + 25 − 25 (BigHappinessChange) = 10, illness 95 (0x613246), then cured for −50 (0x6132EE): 0; the word cleared (0x613AF0(0))" );
+		CollectionAssert.AreEqual( new[] { (victim, 77) }, victimPayments.Victims, "the prank message with kind 2 and the prankster's id (0x613004)" );
+		CollectionAssert.AreEqual( new[] { "takings 12", "customer", "primed 0", "winner" }, victimPayments.Log );
+		Assert.AreEqual( (ThemeParkIncGuestStates.SpotAnimation, 10), (victimTpi.State, victimTpi.Mode), "the mood 25 − 50 below HappyDiffForVPoor: animation 10" );
+		Assert.AreEqual( 12345u, victimRig.Simulation.World.State, "no draw" );
+	}
+
 	[TestMethod]
 	public void ALostUseCostsTheMediumStepAndNoOutcome()
 	{
@@ -314,7 +347,7 @@ public sealed class ThemeParkIncNativeVisitTests
 		rig.Simulation.ThemeParkIncUseRoutine( guest, tpi, world.Attractions()[0] );
 		Assert.AreEqual( (35f, false, 88), (guest.Happiness, tpi.UseSucceeded, guest.Money), "0x611B0B: −MediumHappinessChange, +0x2E4 = 0, and still the fee" );
 		Assert.AreEqual( 12345u, rig.Simulation.World.State, "no draw" );
-		CollectionAssert.AreEqual( new[] { "takings 12", "customer" }, payments.Log );
+		CollectionAssert.AreEqual( new[] { "takings 12", "customer" }, payments.Log, "a lost use raises no winner" );
 	}
 
 	[TestMethod]

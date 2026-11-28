@@ -115,6 +115,21 @@ public sealed class GuestEconomyBridge : IGuestPayments, IParkGuestStatistics, I
 			Economy().ThemeParkIncCostBooked( instance, amount );
 	}
 
+	public void ThemeParkIncWinner( IRideVisitorBridge attraction )
+	{
+		if ( instances.TryGetValue( attraction.AttractionId, out var instance ) )
+			Economy().ThemeParkIncWinner( instance );
+	}
+
+	public int ThemeParkIncPrimedBy( IRideVisitorBridge attraction ) =>
+		instances.TryGetValue( attraction.AttractionId, out var instance ) ? Economy().ThemeParkIncPrimedBy( instance ) : 0;
+
+	public void PrimeThemeParkIncToilet( IRideVisitorBridge attraction, int guestId )
+	{
+		if ( instances.TryGetValue( attraction.AttractionId, out var instance ) )
+			Economy().PrimeThemeParkIncToilet( instance, guestId );
+	}
+
 	public int ThemeParkIncGoodsCost( IRideVisitorBridge attraction ) =>
 		instances.TryGetValue( attraction.AttractionId, out var instance ) ? Economy().ThemeParkIncGoodsCostOf( instance ) : 0;
 

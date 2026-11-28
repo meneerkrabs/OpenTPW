@@ -72,6 +72,12 @@ public interface IGuestPayments
 	void ThemeParkIncCustomer( IRideVisitorBridge attraction ) { }
 	/// <summary>The cost booking <c>0x5E60E0</c> of a sale's goods or a won play's prize.</summary>
 	void ThemeParkIncCostBooked( IRideVisitorBridge attraction, int amount ) { }
+	/// <summary>A successful use of the attraction (<c>0x5E61D0</c>): its daily winners ring rises (phase P4a).</summary>
+	void ThemeParkIncWinner( IRideVisitorBridge attraction ) { }
+	/// <summary>The thing word <c>+0x3C</c> (<c>mBooby</c>): the id of the prankster that primed the toilet, 0 for none or without an economy record (phase P4a).</summary>
+	int ThemeParkIncPrimedBy( IRideVisitorBridge attraction ) => 0;
+	/// <summary>Writes the thing word <c>+0x3C</c>: a prankster primes the toilet with its id, a victim's visit clears it (0); dropped without an economy record (phase P4a).</summary>
+	void PrimeThemeParkIncToilet( IRideVisitorBridge attraction, int guestId ) { }
 	/// <summary>A shop's cost of goods for one sale (<c>0x5E63E0</c>); 0 without an economy record.</summary>
 	int ThemeParkIncGoodsCost( IRideVisitorBridge attraction ) => 0;
 	/// <summary>The challenge events of a guest the attraction took (state 20's entry <c>0x61A77E</c>).</summary>

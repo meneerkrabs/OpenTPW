@@ -134,7 +134,8 @@ public sealed class ThemeParkIncNativeIdleTests
 	{
 		Assert.IsTrue( ThemeParkIncGuestStates.RunsInThisBuild( ThemeParkIncGuestStates.Wandering ) );
 		Assert.IsTrue( ThemeParkIncGuestStates.RunsInThisBuild( ThemeParkIncGuestStates.WalkingToBin ) );
-		Assert.IsFalse( ThemeParkIncGuestStates.RunsInThisBuild( ThemeParkIncGuestStates.WalkingToBinForPrank ) );
+		Assert.IsTrue( ThemeParkIncGuestStates.RunsInThisBuild( ThemeParkIncGuestStates.WalkingToBinForPrank ), "phase P4a" );
+		Assert.IsFalse( ThemeParkIncGuestStates.RunsInThisBuild( ThemeParkIncGuestStates.WalkingToInfodesk ) );
 	}
 
 	// ---- State 6 -----------------------------------------------------------------------------------------------------------------------
@@ -385,7 +386,7 @@ public sealed class ThemeParkIncNativeIdleTests
 		guest.Happiness = 10;
 		guest.TpiPrankCode = 3;
 		Idle( simulation, guest, seed );
-		Assert.AreEqual( (ThemeParkIncGuestStates.Idle, 40), (tpi.State, tpi.Target), "+0x204 = the bin; state 10's entry is gated" );
+		Assert.AreEqual( (ThemeParkIncGuestStates.WalkingToBinForPrank, 40), (tpi.State, tpi.Target), "+0x204 = the bin and setter(10) (phase P4a)" );
 		Assert.AreEqual( (14, 17), (guest.Navigation.TargetX >> 16, guest.Navigation.TargetY >> 16), "the search's route request to the bin" );
 		Assert.AreEqual( After( seed, 1 ), simulation.World.State, "the update ends at 0x61510A" );
 

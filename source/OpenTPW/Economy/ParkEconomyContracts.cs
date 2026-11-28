@@ -411,6 +411,11 @@ public sealed class ParkObjectState
 	/// message debits it together with the running cost and clears it. Always 0 in Theme Park World, whose costs are debited at once. Preserved in a Theme Park Inc host economy snapshot.
 	/// </summary>
 	public long PendingMonthlyCosts { get; set; }
+	/// <summary>
+	/// Theme Park Inc only: the thing word <c>+0x3C</c> (<c>mBooby</c>), the id of the guest whose toilet prank primed this relief object; the next visitor is its victim, and the word clears (phase P4a of the
+	/// native guests). Always 0 in Theme Park World and with the native guests off.
+	/// </summary>
+	public int ThemeParkIncPrimedBy { get; set; }
 	public long ProfitLastMonth => TakingsLastMonth - CostsLastMonth;
 	/// <summary>The costs ring (<c>+0xF8</c>): the cost of goods and prizes of each of the last 30 days; today's running value is <see cref="DailyRing.Today"/>.</summary>
 	public DailyRing CostsRing { get; set; } = new();

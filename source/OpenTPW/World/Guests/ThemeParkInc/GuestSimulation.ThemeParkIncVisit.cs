@@ -286,8 +286,9 @@ public sealed partial class GuestSimulation
 		}
 		else if ( use.WhichUIType == 2 )
 			Payments?.PriceTested( 0x14, value );
-		// [EXT:tpi-capability-gates] the history object's ring +0x220 (0x5E61D0) is not kept: OpenTPW holds only the three price rings and the walk-away count of Theme Park Inc's attraction history
-		// (SAVE-940), and nothing reads it; no draw
+		// [BIN:TPI-EXE:0x611ACB winner] 0x5E61D0 raises the history object's (+0x130) daily winners ring +0x220 by one for every successful use, whatever the kind (tp.exe's twin 0x004E19F0 at
+		// 0x004FDB33 raises the attraction's +0x2B8 the same way): the object's daily winners ring (WinnersRing), which the sideshow window's winners gauge reads over the customers ring
+		Payments?.ThemeParkIncWinner( ride );
 		if ( use.WhichUIType == 2 )
 			Think( guest, GuestThought.Pleased );
 	}
@@ -385,7 +386,7 @@ public sealed partial class GuestSimulation
 		}
 		ThemeParkIncAppearance( guest, tpi, view, settings, words );
 		if ( ride.ProvidesRelief )
-			mood = ThemeParkIncRelief( guest, tpi, ride, mood );
+			mood = ThemeParkIncRelief( guest, tpi, ride, settings, mood );
 		if ( use.WhichUIType == 2 )
 		{
 			// [BIN:TPI-EXE:0x613398 won play] +0x1F8 += 1; g = _ftol(ln(+0x88 / +0x94) / ln(2.0) × MediumHappinessChange) (fidiv, fyl2x, fdivp, fmulp at 24 bits); happiness and the mood += g
@@ -534,13 +535,13 @@ public sealed partial class GuestSimulation
 	/// meter goes to 0 and the speed term to 25. Returns the mood with the change.
 	/// </summary>
 	// [BIN:TPI-EXE:0x612FD7 relief] the thing's +0x3C (a primed toilet) nonzero: the prank's victim (0x5E78E0(2000), the prank message kind 2 with the prankster's id 0x613AF0, −BigHappinessChange,
-	// illness 95, the particle 0x26); else 0x5E78E0(byte toilet) (the wear); +0x29C nonzero: the thing's +0x3C = the id, +0x29C = 0, happiness += 1, thought 0x15; then byte(illness) above 90:
-	// illness 0 and −50; else 0x5E3990 (worn): −20; else byte(toilet) >> 1; happiness and the mood += it, +0x1D0 = 0, 0x60B3F0(1)
-	// [EXT:tpi-capability-gates] the toilet prank (state 6's case 1 sets +0x29C) is phase P4's: the priming of the thing's +0x3C (and its +1 happiness and thought 0x15) is not made, so no toilet is ever
-	// primed and the victim's branch is not reached; +0x29C stays set. Neither branch draws
-	// [EXT:tpi-no-maintenance-wear] the toilet's wear 0x5E78E0 (+0x54 by the toilet byte and its RegionFX rows 1 and 6) is not made, as for Theme Park Inc's toilets in the default path
-	private float ThemeParkIncRelief( Guest guest, ThemeParkIncGuestRecord tpi, RideVisitorBridge ride, float mood )
+	// illness 95, the particle 0x26); else 0x5E78E0(byte toilet) (the wear); +0x29C nonzero: the thing's +0x3C = the id, +0x29C = 0, happiness += 1, thought 0x15 (phase P4a, ThemeParkIncToiletPrankVisit);
+	// then byte(illness) above 90: illness 0 and −50 (a victim's 95 takes this branch); else 0x5E3990 (worn): −20; else byte(toilet) >> 1; happiness and the mood += it, +0x1D0 = 0, 0x60B3F0(1)
+	// [EXT:tpi-no-maintenance-wear] the toilet's wear 0x5E78E0 (+0x54 by the toilet byte, or by 2000 for a victim, and its RegionFX rows 1 and 6) is not made, as for Theme Park Inc's toilets in the
+	// default path
+	private float ThemeParkIncRelief( Guest guest, ThemeParkIncGuestRecord tpi, RideVisitorBridge ride, ThemeParkIncGuestSettings settings, float mood )
 	{
+		ThemeParkIncToiletPrankVisit( guest, tpi, ride, settings );
 		int change;
 		if ( MeterMath.Byte( guest.Nausea ) > 90 )
 		{

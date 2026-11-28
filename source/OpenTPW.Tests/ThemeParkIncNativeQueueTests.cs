@@ -135,7 +135,7 @@ public sealed class ThemeParkIncNativeQueueTests
 	{
 		foreach ( var state in new[] { 13, 14, 15, 16, 17, 19, 20 } )
 			Assert.IsTrue( ThemeParkIncGuestStates.RunsInThisBuild( state ), $"state {state}" );
-		foreach ( var state in new[] { 10, 11, 12, 18, 21 } )
+		foreach ( var state in new[] { 12, 18, 21 } )
 			Assert.IsFalse( ThemeParkIncGuestStates.RunsInThisBuild( state ), $"state {state}" );
 	}
 

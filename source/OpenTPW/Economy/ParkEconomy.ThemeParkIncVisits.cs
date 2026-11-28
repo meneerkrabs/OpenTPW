@@ -54,6 +54,29 @@ public sealed partial class ParkEconomy
 		PostThemeParkIncCostEvent( item, amount );
 	}
 
+	/// <summary>
+	/// A successful use (<c>0x5E61D0</c>, from the use routine at <c>0x611ACB</c>): the history object's daily winners ring rises for a ride, a shop or a sideshow alike. Theme Park Inc keeps no monthly
+	/// winners count, so <see cref="ParkObjectState.WinnersThisMonth"/> stays Theme Park World's.
+	/// </summary>
+	// [BIN:TPI-EXE:0x5E61D0 winner] the history object (+0x130), when there is one: inc dword [+0x220], today's slot of its third 30-day ring (0x110 customers, 0x198, 0x220, stride 0x88; built at
+	// 0x5E9E26, saved at 0x5EA3A8); its one reader 0x5E71B0 (the winners ring's sum over the customers ring's, the twin of tp.exe's winners gauge 0x004E1F20) has no caller in Game.exe
+	internal void ThemeParkIncWinner( int instance )
+	{
+		if ( objects.TryGetValue( instance, out var item ) )
+			item.WinnersRing.Today++;
+	}
+
+	/// <summary>The thing word <c>+0x3C</c> (<c>mBooby</c>, saved by the attraction serializer <c>0x5DC430</c>): the id of the prankster that primed the toilet, 0 for none.</summary>
+	internal int ThemeParkIncPrimedBy( int instance ) => objects.TryGetValue( instance, out var item ) ? item.ThemeParkIncPrimedBy : 0;
+
+	/// <summary>Writes the thing word <c>+0x3C</c> (<c>0x613286</c> primes it, <c>0x613AF0(0)</c> clears it).</summary>
+	// [BIN:TPI-EXE:0x5DB498 booby word] the attraction constructor zeroes +0x3C; only the relief visit 0x612FD7 reads and writes it
+	internal void PrimeThemeParkIncToilet( int instance, int guestId )
+	{
+		if ( objects.TryGetValue( instance, out var item ) )
+			item.ThemeParkIncPrimedBy = guestId & 0xFFFF;
+	}
+
 	/// <summary>A shop's cost of goods for one sale (<c>0x5E63E0</c>, <see cref="ThemeParkIncGoodsCost"/>); 0 for an unknown object.</summary>
 	internal int ThemeParkIncGoodsCostOf( int instance ) =>
 		objects.TryGetValue( instance, out var item ) && Catalog.TryGet( item.InfoId, out var info )

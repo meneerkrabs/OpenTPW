@@ -154,7 +154,7 @@ public sealed partial class GuestSimulation
 				EnterTpiUnderObjectControl( guest, tpi );
 				break;
 			case ThemeParkIncGuestStates.UnderGuardControl or ThemeParkIncGuestStates.ListeningToRumours:
-				// [EXT:tpi-capability-gates] the entries of 21 (0x61A906, the guard) and 26 (0x61A9F6, 0x60B6E0) read objects the later phases port; no state of phases P1 to P3b enters them
+				// [EXT:tpi-capability-gates] the entries of 21 (0x61A906, the guard) and 26 (0x61A9F6, 0x60B6E0) read objects the later phases port; no state of phases P1 to P4a enters them
 				throw new NotSupportedException( $"Theme Park Inc guest state {state} ({ThemeParkIncGuestStates.Names[state]}) is not ported yet (docs/reverse/TPI-GUESTS.md)." );
 		}
 	}
@@ -484,6 +484,12 @@ public sealed partial class GuestSimulation
 			case ThemeParkIncGuestStates.WalkingToBin:
 				UpdateTpiWalkingToBin( guest, tpi );
 				break;
+			case ThemeParkIncGuestStates.WalkingToBinForPrank:
+				UpdateTpiWalkingToBinForPrank( guest, tpi );
+				break;
+			case ThemeParkIncGuestStates.WalkingToPlantForPrank:
+				UpdateTpiWalkingToPlantForPrank( guest, tpi );
+				break;
 			case ThemeParkIncGuestStates.WalkingToMajor:
 				UpdateTpiWalkingToMajor( guest, tpi );
 				break;
@@ -524,7 +530,7 @@ public sealed partial class GuestSimulation
 				UpdateTpiWaitingToBePickedUp( guest, tpi );
 				break;
 			case >= 0 and < ThemeParkIncGuestStates.Count:
-				// [EXT:tpi-capability-gates] states 10..12, 18, 21 and 24..26 are the later phases' (P4..P6); nothing of phases P1..P3b enters them
+				// [EXT:tpi-capability-gates] states 12, 18, 21 and 24..26 are the later phases' (P5 and P6); nothing of phases P1..P4a enters them
 				throw new NotSupportedException( $"Theme Park Inc guest state {tpi.State} ({ThemeParkIncGuestStates.Names[tpi.State]}) is not ported yet (docs/reverse/TPI-GUESTS.md)." );
 		}
 	}

@@ -20,8 +20,11 @@ public sealed partial class GuestSimulation
 	/// <summary>The spot animations state 6 plays: the vomit (0xC), the can't-decide pause with the umbrella down (4) or up (3), and the mood animations 5..9 (<see cref="ThemeParkIncMoodAnimation"/>).</summary>
 	public const int ThemeParkIncVomitAnimation = 0xC, ThemeParkIncCantDecideAnimation = 4, ThemeParkIncCantDecideUmbrellaAnimation = 3;
 
-	/// <summary>The prank kinds the tail posts (<c>edi</c> at <c>0x614F14</c>): a stinkbomb (case 0), litter (case 4) and a burst balloon (case 5).</summary>
-	public const int ThemeParkIncStinkbombPrank = 1, ThemeParkIncLitterPrank = 5, ThemeParkIncBalloonPrank = 6;
+	/// <summary>
+	/// The prank kinds the message <c>0x436DD0</c> carries: a stinkbomb (case 0, <c>edi</c> at <c>0x614F14</c>), a primed toilet's victim (<c>0x613004</c>), a pranked bin (state 10, <c>0x617270</c>), a
+	/// pranked plant (state 11, <c>0x6174E6</c>), litter (case 4) and a burst balloon (case 5).
+	/// </summary>
+	public const int ThemeParkIncStinkbombPrank = 1, ThemeParkIncToiletPrank = 2, ThemeParkIncBinPrank = 3, ThemeParkIncPlantPrank = 4, ThemeParkIncLitterPrank = 5, ThemeParkIncBalloonPrank = 6;
 
 	/// <summary>
 	/// The ESP header byte <c>0x10D</c> of each loaded guest body bank, by generation and bank (the level's loader; <see cref="SpriteAnimationFile.FlagB"/>): nonzero for a female bank. Null without
@@ -285,14 +288,24 @@ public sealed partial class GuestSimulation
 				break;
 			case 2:
 				// [BIN:TPI-EXE:0x6150AC bin prank] the bin search 0x618D10 with radius 6 (its route requests included); a bin whose VAR_PRANKED (10, read again through 0x6B0740/0x6B0C90) is 0: +0x204 =
-				// the bin, setter(10) and return (0x61510A); no bin, or the variable set, goes to the decision
+				// the bin, setter(10) and return (0x61510A); no bin, or the variable set, goes to the decision. State 10's entry is 0x61AA49, which writes nothing
 				var bin = ThemeParkIncBinSearch( guest, 6 );
-				if ( bin == 0 || ThemeParkIncWorld?.Thing( bin ) is not { } found || found.Variable( 10 ) != 0 )
+				if ( bin == 0 || ThemeParkIncWorld?.Thing( bin ) is not { } found || found.Variable( ThemeParkIncBinPranked ) != 0 )
 					return false;
 				tpi.Target = bin;
-				// [EXT:tpi-capability-gates] state 10 (0x617140, the walk to the bin for the prank: VARs 2, 4, 10 and 12, the deposit and the prank tail with kind 3) is phase P4's: the entry is not made,
-				// the guest stays idle with its target and its walk to the bin, and the update ends as the original's does
+				SetThemeParkIncState( guest, tpi, ThemeParkIncGuestStates.WalkingToBinForPrank );
 				return true;
+			case 3:
+			{
+				// [BIN:TPI-EXE:0x61511D plant prank] the plant search 0x618EF0 with radius 6 (its route requests included); a plant: +0x204 = the plant, setter(11) and return (0x615148); none goes to the
+				// decision. State 11's entry is 0x61AA49, which writes nothing
+				var plant = ThemeParkIncPlantSearch( guest, 6 );
+				if ( plant == 0 )
+					return false;
+				tpi.Target = plant;
+				SetThemeParkIncState( guest, tpi, ThemeParkIncGuestStates.WalkingToPlantForPrank );
+				return true;
+			}
 			case 6:
 			case 7:
 				// [BIN:TPI-EXE:0x61519B rumours] case 6: +0x1E8 = WhingeDuration (0xA01B0C), +0x2B0 = 0, setter(0x19), 0x60B6E0 (the stand animation 3 on the sprite), thought 0x12 and return (0x6151C8);
@@ -308,19 +321,13 @@ public sealed partial class GuestSimulation
 				if ( ThemeParkIncBalloonVictim( guest ) is not { } victim )
 					return false;
 				ReleaseThemeParkIncBalloon( victim, victim.Tpi!, settings, litter: true );
-				kind = 6;
+				kind = ThemeParkIncBalloonPrank;
 				break;
 			}
 			default:
-				// [EXT:tpi-capability-gates] case 3 (the plant search 0x618EF0 with radius 6 and its fire test 0x618F30; a plant found sets +0x204 and state 11 and returns at 0x615148) is phase P4's: it is
-				// read as finding no plant, so a prankster with code 4 within six cells of a plant goes on to the decision where the original's update ends; it draws nothing
 				return false;
 		}
-		// [BIN:TPI-EXE:0x614F14 prank tail] the thought object takes thought 0x15 (0x638960(0x15, 0)), the message 0x436DD0 with the template 0x93E6B0 (the kind, the guest's id; the buffer 0xA09728
-		// is allocated on first use), happiness += 1.0f clamped to 0..100 (0x6151F3..0x615239), then the decision 0x61523F (no return)
-		// [EXT:tpi-capability-gates] thought 0x15 ("I pranked", held 120 turns by 0x6388F0 and 0x638960) is not shown: the bubbles are Theme Park World's (Think), which has no thought 0x15; it draws nothing
-		ThemeParkIncPrankPosted?.Invoke( guest, kind );
-		guest.Happiness = MeterMath.Add( guest.Happiness, 1f );
+		ThemeParkIncPrankTail( guest, kind );
 		return false;
 	}
 
@@ -496,7 +503,7 @@ public sealed partial class GuestSimulation
 			if ( distance >= limit || distance >= best )
 				continue;
 			var (byteX, byteY) = ThemeParkIncStandBytes( bin.StandX, bin.StandY, bin.Angle );
-			if ( bin.Variable( 10 ) != 0 || bin.Variable( 5 ) != 0 )
+			if ( bin.Variable( ThemeParkIncBinPranked ) != 0 || bin.Variable( ThemeParkIncBinOnFire ) != 0 )
 				continue;
 			if ( !RouteToTpiPoint( guest, ThemeParkIncGuestSettings.CellOf( bin.EntranceWord ), byteX, byteY ) )
 				continue;
@@ -566,12 +573,12 @@ public sealed partial class GuestSimulation
 			var bin = ThemeParkIncWorld?.Thing( unchecked( (ushort)tpi.Target ) );
 			if ( bin is { } found )
 				ThemeParkIncWorld!.RecordCustomer( found.ThingId );
-			var capacity = bin?.Variable( 3 ) ?? 0;
-			var contents = bin?.Variable( 4 ) ?? 0;
-			var onFire = bin?.Variable( 5 ) ?? 0;
+			var capacity = bin?.Variable( ThemeParkIncBinCapacity ) ?? 0;
+			var contents = bin?.Variable( ThemeParkIncBinContents ) ?? 0;
+			var onFire = bin?.Variable( ThemeParkIncBinOnFire ) ?? 0;
 			if ( bin is { } usable && contents < capacity && onFire == 0 )
 			{
-				usable.SetVariable( 0, 1 );
+				usable.SetVariable( ThemeParkIncBinUse, 1 );
 				// [BIN:TPI-EXE:0x5E3990 dirt test] a bin (+0x42 bit 0x40): VAR 4 above VAR 11 (signed jg) or VAR 5 nonzero
 				// [EXT:tpi-no-maintenance-wear] the bins' fill and their RegionFX rows 8 (clean, from the constructor 0x5DB6DD) and 9 (dirty) are unported: a dirty bin's row change (0x5D74D0(8), 0x5D74A0(9))
 				// is not made, and the constructor puts no row 8 down either

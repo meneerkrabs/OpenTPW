@@ -297,6 +297,35 @@ public class ThemeParkIncEconomyTests
 		Assert.AreEqual( ParkSaveFile.Serialize( economy ), ParkSaveFile.Serialize( restored ) );
 	}
 
+	/// <summary>
+	/// The native guests' phase P4a words on the economy's objects: a successful use raises the daily winners ring (0x5E61D0), which the sideshow window's gauge reads over the customers ring, and
+	/// the toilet prank's primed word (the thing's +0x3C, mBooby) rides the save while it is set; a Theme Park World save may not carry it.
+	/// </summary>
+	[TestMethod]
+	public void TheWinnersRingAndThePrimedToiletWordRideTheHostSnapshot()
+	{
+		var economy = Economy( Ride( 1, 0, 60 ) );
+		var item = economy.RegisterExisting( 1 );
+		var bare = ParkSaveFile.Serialize( economy );
+		Assert.IsFalse( bare.Contains( "TpiPrimedBy" ), "absent while 0" );
+		economy.ThemeParkIncWinner( item.Id );
+		economy.RecordCustomer( item.Id );
+		economy.PrimeThemeParkIncToilet( item.Id, 77 );
+		Assert.AreEqual( (1L, 0L, 77), (item.WinnersRing.Today, item.WinnersThisMonth, economy.ThemeParkIncPrimedBy( item.Id )), "the daily ring only: Theme Park Inc keeps no monthly winners count" );
+		economy.AdvanceDays( 1 );
+		Assert.AreEqual( UI.Original.UiGauge.OfPercent( 100 ), Hud.ParkHud.WinnersGauge( item.WinnersLast30Days, item.CustomersLast30Days ), "one winner of one customer: the sideshow window's winners gauge" );
+		var json = ParkSaveFile.Serialize( economy );
+		var restored = ParkSaveFile.Restore( ParkSaveFile.Deserialize( System.Text.Encoding.UTF8.GetBytes( json ) ), economy.Settings, economy.Catalog );
+		Assert.AreEqual( 77, restored.ThemeParkIncPrimedBy( item.Id ) );
+		Assert.AreEqual( json, ParkSaveFile.Serialize( restored ) );
+		economy.PrimeThemeParkIncToilet( item.Id, 0 );
+		Assert.AreEqual( bare.Contains( "TpiPrimedBy" ), ParkSaveFile.Serialize( economy ).Contains( "TpiPrimedBy" ), "a victim's visit clears it" );
+
+		var edited = System.Text.Json.Nodes.JsonNode.Parse( json )!.AsObject();
+		edited["Objects"]![0]!["TpiPrimedBy"] = 0x10000;
+		Assert.ThrowsException<System.IO.InvalidDataException>( () => ParkSaveFile.Deserialize( System.Text.Encoding.UTF8.GetBytes( edited.ToJsonString() ) ), "a 16-bit guest id" );
+	}
+
 	[DataTestMethod]
 	[DataRow( "negative price count" )]
 	[DataRow( "oversized pending costs" )]

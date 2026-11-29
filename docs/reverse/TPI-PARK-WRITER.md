@@ -23,7 +23,12 @@ writer yet. The container format is in [SAVE-CONTAINER.md](../SAVE-CONTAINER.md)
 
 `0x43F05D` gives the compressor the payload length as both the source length and the destination capacity, and `0x7F9170`
 fails unless the stream ends inside `capacity − 0x1C` bytes. A payload whose chunk would not fit therefore cannot be saved by
-the original, and `WriteThemeParkInc` refuses it. `SaveContainerFields.Of` now returns a Theme Park Inc container's fields with
+the original, and `WriteThemeParkInc` refuses it (lead decision, November 29, 2026).
+
+`0x43EA60` does not check the result of `fgets`: an empty `Ver.txt` leaves the line buffer uninitialised and the block would
+carry whatever `strlen` finds there. Retail data always has the line, so `FromVersionFile` and `WriteThemeParkInc` refuse an
+empty line instead of inventing one (lead decision, November 29, 2026). A line longer than 0x7F characters is cut as `fgets`
+cuts it; a byte the reader would not take for version text is refused. `SaveContainerFields.Of` now returns a Theme Park Inc container's fields with
 its version block (it threw before); `SaveContainerWriter.Write` stays the Theme Park World writer and refuses them.
 
 ## 2. The payload (`0x441060`)
@@ -77,11 +82,18 @@ blocks read and write back byte for byte with them.
 
 The dispatch table `0x64B43C` (model − 1, bound `0x16`) writes the model's tag and calls its serializer with
 `(stream, 1 = save, 1, id)`: the same routine the loader runs with 0, so the readers' layouts are the writer's field order.
-Model 2 (and 0, or above 23) writes the header's three words and nothing more. Model 18 shares the challenge-system case
-(`QHHC`, `0x5C7C70`) in both the writer's and the loader's tables; OpenTPW's reader has no model 18.
+Model 2 (and 0, or above 23) writes the header's three words and nothing more.
+
+**Model 18** (corrected November 29, 2026; the plan listed it with model 2 as skipped). Both tables give 18 the
+challenge system's case: the writer's `0x64B298` (tag `QHHC`, serializer `0x5C7C70`) and the loader's `0x64D4AF`, which
+builds a challenge-system object and stores the saved model, 18, as its class byte (`0x64D553`). The reader and the writer
+now take it (`ThemeParkIncThingModel.ChallengeSystem18`), with the challenge system's tag and body layout; the body is carried
+raw, and `ThemeParkIncSaveWorld.ChallengeSystem` stays the class-19 thing. The game's only challenge-system constructor
+(`0x5C7400`, through `0x637100`) makes class 19 (no call of `0x637100` passes 18 was found), so a model-18 thing comes from a
+loaded file, not from play.
 
 The writer refuses what the original cannot have written or OpenTPW's reader would refuse: a model without a tag in
-`ThemeParkIncSaveWorld.Tags` (0, 2, 18, above 23), a list whose `next` words do not chain (or a repeated, zero or out-of-range
+`ThemeParkIncSaveWorld.Tags` (0, 2, above 23), a list whose `next` words do not chain (or a repeated, zero or out-of-range
 id, or no thing at all), a body its model's reader does not read to its end, a map cell whose length is not its status byte's,
 more than four special rides, and wrong field counts. It then reads the written payload back with the strict readers
 (`SavePayloadLayout.ParseThemeParkInc`, `ThemeParkIncSaveWorld.Parse`), which also checks that each variable names a thing of
@@ -92,10 +104,11 @@ its model. Thing bodies stay raw in N1.
 The 45 lists are 45 `std::set<unsigned short>` objects (`0x440830`: 45 × 0x14 bytes at `0xA09728`); list `i` holds the ids of
 the things subscribed to message `i`. The writer `0x437020` stores the constant 45, then each set's size and its ids in an
 in-order walk, so **every list is ascending and has no repeats** whatever the order the things subscribed in. The loader
-`0x437140` ignores the count word, always reads 45 lists and fails on a repeated id. Things subscribe once (`0x436AC0`, from
-their constructors) and leave every list when destroyed (`0x436CF0`); there is no single unsubscribe. OpenTPW's reader refuses a
-repeated id (as the loader), a non-ascending list and a count word other than 45 (as the writer). Deriving the lists from the
-live things is phase N4.
+`0x437140` ignores the count word, always reads 45 lists, inserts each id into its set (`0x437680`), so any order loads and a
+load followed by a save writes the list ascending, and fails on a repeated id. Things subscribe once (`0x436AC0`, from their
+constructors) and leave every list when destroyed (`0x436CF0`); there is no single unsubscribe. OpenTPW's reader does the same:
+it ignores the count word, keeps each list sorted and refuses a repeated id; the writer writes 45 and ascending lists and refuses
+a list that is not. Deriving the lists from the live things is phase N4.
 
 ## 5. The field-level diff (T1)
 
@@ -111,13 +124,14 @@ differing byte inside raw runs, and takes a mask predicate for the T1 masks (`0x
 
 `ThemeParkIncSaveWriterTests`:
 - synthetic (no original data): block order and delimiters, the exact bytes of the thing list and special-ride tail, the
-  message centre's constant and order, the strictness cases (a model-2 thing, models 0, 18, 24, a broken chain, more than four
+  message centre's constant, order and load semantics, a model-18 thing framed as the challenge system and written back,
+  the strictness cases (a model-2 thing, models 0 and 24, a broken chain, more than four
   special rides, bytes after `CSDA`, wrong bodies, cells and counts, a variable naming the wrong model), the container with
   both forms of the version block, the container writers' refusals, the `Ver.txt` line, and the field map and diff;
 - with `OPENTPW_TPI_PATH`: **T0**, the prebuilt read into the model and written again is the same file, 37,718 bytes, and the
   same decoded payload; the written file, saved and read back, imports through `OriginalParkImport.ImportThemeParkInc`; the
   installation's `Ver.txt` gives the prebuilt's version line; the field map covers the prebuilt and a written copy differs in
-  no field.
+  no field; the prebuilt with its challenge system saved as model 18 reads, writes back and imports.
 
 The private Theme Park World corpus (`OPENTPW_TPWS_SAVES`) holds no Theme Park Inc save, so the prebuilt is the only native
 witness.

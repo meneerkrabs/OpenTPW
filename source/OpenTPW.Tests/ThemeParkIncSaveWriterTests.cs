@@ -123,7 +123,8 @@ public class ThemeParkIncSaveWriterTests
 		var short44 = Blank();
 		short44.MessageLists.RemoveAt( 44 );
 		Assert.ThrowsException<InvalidOperationException>( () => short44.Write() );
-		// list 7 holds 1, 2 at the end of the 4 + 8 * 4 bytes before it: a repeat fails the original loader, a descending list no original writer makes
+		// list 7 holds 1, 2 at the end of the 4 + 8 * 4 bytes before it. The loader 0x437140 inserts each id into a std::set: a repeat fails the load, any order loads and is
+		// written back ascending, and the count word is not checked
 		var entries = layout[SaveBlock.MessageCentre].Offset + 4 + 8 * 4;
 		var duplicate = (byte[])bytes.Clone();
 		BinaryPrimitives.WriteUInt16LittleEndian( duplicate.AsSpan( entries + 2 ), 1 );
@@ -131,22 +132,47 @@ public class ThemeParkIncSaveWriterTests
 		var descending = (byte[])bytes.Clone();
 		BinaryPrimitives.WriteUInt16LittleEndian( descending.AsSpan( entries ), 2 );
 		BinaryPrimitives.WriteUInt16LittleEndian( descending.AsSpan( entries + 2 ), 1 );
-		Assert.ThrowsException<InvalidDataException>( () => ThemeParkIncSavePayload.Read( descending ) );
+		var sorted = ThemeParkIncSavePayload.Read( descending );
+		CollectionAssert.AreEqual( new ushort[] { 1, 2 }, sorted.MessageLists[7] );
+		CollectionAssert.AreEqual( bytes, sorted.Write(), "a load, then a save, writes the list ascending" );
 		var count = (byte[])bytes.Clone();
 		BinaryPrimitives.WriteUInt32LittleEndian( count.AsSpan( layout[SaveBlock.MessageCentre].Offset ), 29 );
-		Assert.ThrowsException<InvalidDataException>( () => ThemeParkIncSavePayload.Read( count ) );
+		CollectionAssert.AreEqual( bytes, ThemeParkIncSavePayload.Read( count ).Write(), "the count word is ignored on load and written as 45" );
 	}
 
 	[TestMethod]
 	public void AModelTwoThingIsRefusedLikeEveryModelWithoutASerializer()
 	{
-		foreach ( var model in new uint[] { 0, 2, 18, 24 } )
+		foreach ( var model in new uint[] { 0, 2, 24 } )
 		{
 			var payload = Blank();
 			payload.World.Things[1].Model = (ThemeParkIncThingModel)model;
 			var exception = Assert.ThrowsException<InvalidOperationException>( () => payload.Write(), $"model {model}" );
 			StringAssert.Contains( exception.Message, "model", $"model {model}" );
 		}
+	}
+
+	[TestMethod]
+	public void AModelEighteenThingIsFramedAsTheChallengeSystemAndRoundTrips()
+	{
+		var challengeBytes = ThemeParkIncBodyLayout.For( ThemeParkIncThingModel.ChallengeSystem )!.MinimumBytes;
+		var payload = Blank();
+		payload.World.Things[1].Next = 3;
+		payload.World.Things.Add( new ThemeParkIncThingEntry { Id = 3, Next = 0, Model = ThemeParkIncThingModel.ChallengeSystem18, Body = new byte[challengeBytes] } );
+		var bytes = payload.Write();
+		var world = ThemeParkIncSaveWorld.Parse( bytes, SavePayloadLayout.ParseThemeParkInc( bytes ), 128, 128 );
+		var thing = world.Find( 3 )!.Value;
+		Assert.AreEqual( ThemeParkIncThingModel.ChallengeSystem18, thing.Model );
+		Assert.AreEqual( challengeBytes, thing.BodyLength );
+		Assert.AreEqual( 18u, BinaryPrimitives.ReadUInt32LittleEndian( bytes.AsSpan( thing.Offset + 4 ) ) );
+		CollectionAssert.AreEqual( "LDMTQHHC"u8.ToArray(), bytes.AsSpan( thing.Offset + 8, 8 ).ToArray(), "the writer's case 0x64B298 is the challenge system's" );
+		Assert.IsNull( world.ChallengeSystem, "the body is carried; the park's challenge system is the class-19 thing" );
+		CollectionAssert.AreEqual( bytes, ThemeParkIncSavePayload.Read( bytes ).Write() );
+		Assert.IsTrue( ThemeParkIncPayloadDiff.Fields( bytes ).Any( field => field.Path.StartsWith( "World/Things/3 ChallengeSystem18/", StringComparison.Ordinal ) && field.Offset >= thing.BodyOffset + SaveThingBase.Bytes ) );
+		var shortBody = Blank();
+		shortBody.World.Things[1].Next = 3;
+		shortBody.World.Things.Add( new ThemeParkIncThingEntry { Id = 3, Next = 0, Model = ThemeParkIncThingModel.ChallengeSystem18, Body = new byte[challengeBytes - 1] } );
+		Assert.ThrowsException<InvalidOperationException>( () => shortBody.Write() );
 	}
 
 	[TestMethod]
@@ -387,6 +413,24 @@ public class ThemeParkIncSaveWriterTests
 		{
 			Directory.Delete( folder, true );
 		}
+	}
+
+	[TestMethod]
+	public void APrebuiltWhoseChallengeSystemIsSavedAsModelEighteenReadsAndImports()
+	{
+		using var source = new SaveReader( new MemoryStream( PrebuiltFile() ) );
+		var model = ThemeParkIncSavePayload.Read( source.ReadFile() );
+		var challenge = model.World.Things.Single( thing => thing.Model == ThemeParkIncThingModel.ChallengeSystem );
+		challenge.Model = ThemeParkIncThingModel.ChallengeSystem18;
+		var payload = model.Write();
+		var world = ThemeParkIncSaveWorld.Parse( payload, SavePayloadLayout.ParseThemeParkInc( payload ), 128, 128 );
+		Assert.AreEqual( ThemeParkIncThingModel.ChallengeSystem18, world.Find( (int)challenge.Id )!.Value.Model );
+		Assert.IsNull( world.ChallengeSystem );
+		CollectionAssert.AreEqual( payload, ThemeParkIncSavePayload.Read( payload ).Write() );
+		var dataPath = Path.GetDirectoryName( Path.GetDirectoryName( PrebuiltPath() )! )!;
+		using var archive = new WadArchive( Path.Combine( dataPath, "levels/science/terrain.wad" ) );
+		var map = new MapFile( new MemoryStream( archive.GetFile( "base.map" )!.GetData() ) );
+		Assert.AreEqual( 23, OriginalParkImport.ImportThemeParkInc( payload, map ).ThemeParkIncObjects.Count );
 	}
 
 	[TestMethod]

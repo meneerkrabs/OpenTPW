@@ -3,9 +3,10 @@ using System.Buffers.Binary;
 namespace OpenTPW;
 
 /// <summary>
-/// Thing models of the Theme Park Inc World thing list: the case index plus one of the loader's jump table 0x64d7e0 (<c>cmplwi</c>-style bound 23). 0, 2 and 18 have no
-/// serializer; 18 shares the challenge case with 19 in the table, but only 19 is witnessed and written. 21, 22 and 23 are named after their stream tags
-/// (<c>OBJH</c>, <c>CUTS</c>, <c>TRNR</c>); their classes are not traced.
+/// Thing models of the Theme Park Inc World thing list: the case index plus one of the loader's jump table 0x64d7e0 (<c>cmplwi</c>-style bound 23). 0 and 2 have no
+/// serializer. 18 shares the challenge-system case with 19 in both the loader's table (0x64d4af) and the writer's (0x64b43c, case 0x64b298): the same tag <c>QHHC</c> and
+/// serializer 0x5c7c70, a challenge-system object whose class byte is the saved model. 21, 22 and 23 are named after their stream tags (<c>OBJH</c>, <c>CUTS</c>, <c>TRNR</c>);
+/// their classes are not traced.
 /// </summary>
 public enum ThemeParkIncThingModel
 {
@@ -25,6 +26,8 @@ public enum ThemeParkIncThingModel
 	Weather = 15,
 	Bank = 16,
 	UIMsgReceiver = 17,
+	/// <summary>A challenge-system object saved with class byte 18 (see <see cref="ThemeParkIncThingModel"/>); the game's own constructor 0x5c7400 makes class 19.</summary>
+	ChallengeSystem18 = 18,
 	ChallengeSystem = 19,
 	Gardener = 20,
 	Objh = 21,
@@ -278,7 +281,7 @@ public sealed class ThemeParkIncSaveWorld
 	private static ReadOnlySpan<byte> EndMarker => "ENOD"u8;
 
 	/// <summary>The stream tag of each model's thing header (as stored: the loader's constants byte-reversed).</summary>
-	// [BIN:TPI-EXE:0x64d7e0 thing loader jump table] each case compares the 4 bytes after 'LDMT' with its tag: models 1 SREP, 3 EJBO, 4 HCEM, 5 DNAH, 6 RTNE, 7 RAUG, 8 ESER, 9 FATS, 10 QHEM, 11 IVDA, 12 SGAT, 13 KRAP, 14 BALR, 15 TAEW, 16 KNAB, 17 SMIU, 19 QHHC, 20 DRAG, 21 HJBO, 22 STUC, 23 RNRT
+	// [BIN:TPI-EXE:0x64d7e0 thing loader jump table] each case compares the 4 bytes after 'LDMT' with its tag: models 1 SREP, 3 EJBO, 4 HCEM, 5 DNAH, 6 RTNE, 7 RAUG, 8 ESER, 9 FATS, 10 QHEM, 11 IVDA, 12 SGAT, 13 KRAP, 14 BALR, 15 TAEW, 16 KNAB, 17 SMIU, 18 and 19 QHHC (one case, 0x64d4af: it allocates 0x5d8 bytes, builds the challenge system and stores the saved model as its class byte, 0x64d553), 20 DRAG, 21 HJBO, 22 STUC, 23 RNRT
 	public static IReadOnlyDictionary<ThemeParkIncThingModel, string> Tags { get; } = new Dictionary<ThemeParkIncThingModel, string>
 	{
 		[ThemeParkIncThingModel.Guest] = "SREP", [ThemeParkIncThingModel.Attraction] = "EJBO", [ThemeParkIncThingModel.Mechanic] = "HCEM",
@@ -286,7 +289,7 @@ public sealed class ThemeParkIncSaveWorld
 		[ThemeParkIncThingModel.Researcher] = "ESER", [ThemeParkIncThingModel.StaffHq] = "FATS", [ThemeParkIncThingModel.MechanicHq] = "QHEM",
 		[ThemeParkIncThingModel.AdvisorController] = "IVDA", [ThemeParkIncThingModel.TagSystem] = "SGAT", [ThemeParkIncThingModel.ParkAnalyser] = "KRAP",
 		[ThemeParkIncThingModel.ResearchLab] = "BALR", [ThemeParkIncThingModel.Weather] = "TAEW", [ThemeParkIncThingModel.Bank] = "KNAB",
-		[ThemeParkIncThingModel.UIMsgReceiver] = "SMIU", [ThemeParkIncThingModel.ChallengeSystem] = "QHHC", [ThemeParkIncThingModel.Gardener] = "DRAG",
+		[ThemeParkIncThingModel.UIMsgReceiver] = "SMIU", [ThemeParkIncThingModel.ChallengeSystem18] = "QHHC", [ThemeParkIncThingModel.ChallengeSystem] = "QHHC", [ThemeParkIncThingModel.Gardener] = "DRAG",
 		[ThemeParkIncThingModel.Objh] = "HJBO", [ThemeParkIncThingModel.Cuts] = "STUC", [ThemeParkIncThingModel.Trnr] = "RNRT",
 	};
 
@@ -297,6 +300,13 @@ public sealed class ThemeParkIncSaveWorld
 		[ThemeParkIncThingModel.MechanicHq] = 10, [ThemeParkIncThingModel.UIMsgReceiver] = 8,
 		[ThemeParkIncThingModel.Objh] = 14, [ThemeParkIncThingModel.Cuts] = 10, [ThemeParkIncThingModel.Trnr] = 8, [ThemeParkIncThingModel.Bank] = SaveBank.Bytes,
 	};
+
+	/// <summary>
+	/// The traced layout a model's body is read with: <see cref="ThemeParkIncBodyLayout.For"/>, and the challenge system's for model 18, which shares its serializer (0x5c7c70);
+	/// null for the models without a traced layout.
+	/// </summary>
+	public static ThemeParkIncBodyLayout? BodyLayoutOf( ThemeParkIncThingModel model ) =>
+		ThemeParkIncBodyLayout.For( model == ThemeParkIncThingModel.ChallengeSystem18 ? ThemeParkIncThingModel.ChallengeSystem : model );
 
 	private readonly ReadOnlyMemory<byte> payload;
 
@@ -445,6 +455,10 @@ public sealed class ThemeParkIncSaveWorld
 					throw new InvalidDataException( "The save Theme Park Inc World holds more than one bank." );
 				bank = SaveBank.Read( bounded, new SaveThing( thing.Id, SaveThingModel.Bank, thing.NextId, thing.Offset, thing.BodyOffset, thing.BodyLength ) );
 			}
+			else if ( thing.Model == ThemeParkIncThingModel.ChallengeSystem18 )
+			{
+				// carried raw: no typed record yet (the park's challenge system is the class-19 object the game constructs)
+			}
 			else if ( ThemeParkIncBodyLayout.For( thing.Model ) != null )
 				traced.Add( thing, new ThemeParkIncBody( thing.Model, payload.Slice( thing.BodyOffset, thing.BodyLength ) ) );
 			else
@@ -548,7 +562,7 @@ public sealed class ThemeParkIncSaveWorld
 				length = ThemeParkIncAttraction.MeasureBody( payload, body, (int)current );
 			else if ( ExactBodyBytes.TryGetValue( model, out var exact ) )
 				length = exact;
-			else if ( ThemeParkIncBodyLayout.For( model ) is { } layout )
+			else if ( BodyLayoutOf( model ) is { } layout )
 			{
 				try
 				{

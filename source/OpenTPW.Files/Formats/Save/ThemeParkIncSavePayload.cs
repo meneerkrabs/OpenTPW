@@ -89,7 +89,10 @@ public sealed class ThemeParkIncSavePayload
 	public ThemeParkIncSaveWorldData World { get; set; } = new();
 	public SaveScriptsData Scripts { get; set; } = new();
 	public SaveParticlesData Particles { get; set; } = new();
-	/// <summary>The 45 lists of the message centre: list <c>i</c> holds the ids of the things subscribed to message <c>i</c>, in ascending order (each is a <c>std::set</c> of ids).</summary>
+	/// <summary>
+	/// The 45 lists of the message centre: list <c>i</c> holds the ids of the things subscribed to message <c>i</c>, in ascending order (each is a <c>std::set</c> of ids: the loader
+	/// takes any order and the writer writes them ascending).
+	/// </summary>
 	public List<ushort[]> MessageLists { get; set; } = new();
 	/// <summary>The clock block (<c>0x41B850</c>): two words.</summary>
 	public uint[] Clock { get; set; } = new uint[ClockWords];
@@ -308,27 +311,22 @@ public sealed class ThemeParkIncSavePayload
 		}
 	}
 
-	// [BIN:TPI-EXE:0x437140 message centre loader] clears the 45 sets, reads the count word without checking it, then 45 times a count (compared signed) and that many u16 ids, inserting each; a repeated id fails the insert and the whole load (0x43727B returns -1)
+	// [BIN:TPI-EXE:0x437140 message centre loader] clears the 45 sets, reads the count word without checking it (0x4371E0), then 45 times a count compared signed (0x437215: 0 or below reads no id) and that many u16 ids, each inserted into the list's std::set (0x437680), which keeps them ordered whatever their order in the file; a repeated id fails the insert and the whole load (0x43727B returns -1)
 	private static List<ushort[]> ReadMessageCentre( ref SaveBlockReader reader )
 	{
-		var count = reader.U32();
-		if ( count != MessageListCount )
-			throw new InvalidDataException( $"Save message centre stores {count} before its lists; the writer stores the constant {MessageListCount}." );
+		reader.U32();
 		var lists = new List<ushort[]>( (int)MessageListCount );
 		for ( var index = 0; index < MessageListCount; index++ )
 		{
-			var entries = reader.U32();
-			var bytes = reader.Take( checked((int)(entries * 2L)) );
-			var list = new ushort[entries];
-			for ( var entry = 0; entry < list.Length; entry++ )
+			var entries = (int)reader.U32();
+			var list = new SortedSet<ushort>();
+			for ( var entry = 0; entry < entries; entry++ )
 			{
-				list[entry] = BinaryPrimitives.ReadUInt16LittleEndian( bytes.AsSpan( entry * 2 ) );
-				if ( entry > 0 && list[entry] <= list[entry - 1] )
-					throw new InvalidDataException( list[entry] == list[entry - 1]
-						? $"Save message list {index} repeats thing {list[entry]}; the original loader fails on it."
-						: $"Save message list {index} is not ascending ({list[entry - 1]} before {list[entry]}); the original writer walks a std::set." );
+				var id = BinaryPrimitives.ReadUInt16LittleEndian( reader.Take( 2 ) );
+				if ( !list.Add( id ) )
+					throw new InvalidDataException( $"Save message list {index} repeats thing {id}; the original loader fails on it." );
 			}
-			lists.Add( list );
+			lists.Add( list.ToArray() );
 		}
 		return lists;
 	}
@@ -509,8 +507,6 @@ public sealed class ThemeParkIncSavePayload
 	{
 		if ( ThemeParkIncSaveWorld.Tags.TryGetValue( thing.Model, out var tag ) )
 			return tag;
-		if ( (uint)thing.Model == 18 )
-			throw new InvalidOperationException( $"Thing {thing.Id} has model 18: the writer's dispatch frames it like the challenge system (QHHC), but OpenTPW's reader refuses the model, so it is not written." );
 		throw new InvalidOperationException( $"Thing {thing.Id} has model {(uint)thing.Model}, which has no serializer in the writer's dispatch (0x64B43C): the original writes its header without a tag or body, and no loader reads that file." );
 	}
 
@@ -523,7 +519,7 @@ public sealed class ThemeParkIncSavePayload
 				return ThemeParkIncAttraction.MeasureBody( thing.Body, 0, (int)thing.Id );
 			if ( ThemeParkIncSaveWorld.ExactBodyBytes.TryGetValue( thing.Model, out var exact ) )
 				return exact;
-			if ( ThemeParkIncBodyLayout.For( thing.Model ) is { } layout )
+			if ( ThemeParkIncSaveWorld.BodyLayoutOf( thing.Model ) is { } layout )
 				return layout.Measure( thing.Body, 0 );
 		}
 		catch ( InvalidDataException exception )

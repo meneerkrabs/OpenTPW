@@ -360,7 +360,7 @@ public static class ThemeParkIncPayloadDiff
 				}
 			}
 		}
-		else if ( ThemeParkIncBodyLayout.For( thing.Model ) is { } layout )
+		else if ( ThemeParkIncSaveWorld.BodyLayoutOf( thing.Model ) is { } layout )
 		{
 			foreach ( var field in layout.Fields( body ) )
 			{

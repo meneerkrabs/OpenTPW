@@ -490,10 +490,14 @@ def check_tags(image, response_source):
 def check_update_chain(image):
     """The update 0x718190 with the cursor on the 0x15E row and the finder naming one object: the scan, the intake's second score, the record's
     score and the playback's score each draw once (AWinningPricingRowDrawsAtEachOfItsFourEvaluations)."""
-    state = {'draws': 0, 'result': 0, 'speech': []}
+    state = {'draws': 0, 'result': 0, 'speech': [], 'points': []}
+    # the return addresses of the four evaluations: the scan's callback (0x71C16A), the intake's 0x71B7E0 (0x7182B5), the record's (0x71A991) and the playback's 0x71B870 (0x71AA92)
+    points = {0x71C16A: 'scan', 0x7182B5: 'intake', 0x71A991: 'record', 0x71AA92: 'playback'}
 
-    def draw(_):
+    def draw(arena):
         state['draws'] += 1
+        esp = arena.reg('esp')
+        state['points'].append(next((points[word] for word in (arena.read(esp + offset, 'I') for offset in range(0, 0x400, 4)) if word in points), '?'))
         return 0, 0
 
     def age(arena):
@@ -566,10 +570,11 @@ def check_update_chain(image):
         arena.write(SCORER, 'I', row)
         arena.write(TIMERS + 8 * 5, 'I', 0)
         arena.write(career + HISTORY + 20 * 0x15E + 8, 'B', 0)
-        state.update({'draws': 0, 'result': result, 'speech': []})
+        state.update({'draws': 0, 'result': result, 'speech': [], 'points': []})
         arena.executed = 0
         arena.call(0x718190, this=advisor)
         check(state['draws'], draws, f'draws of one update with finder result {result:#x}')
+        check(state['points'], ['scan', 'intake', 'record', 'playback'][:draws], 'the evaluation each draw belongs to')
         check(arena.read(SCORER, 'I'), row + 1, 'the cursor moved on by one scan row')
         check(arena.read(career + HISTORY + 20 * 0x15E + 8, 'B'), played, '0x15E played')
         if played:

@@ -96,6 +96,7 @@ public partial class Level
 			flights.TpiCutsceneWorld = tpiCutsceneWorld ??= new ThemeParkIncCutsceneWorld( this );
 		if ( IsThemeParkIncSlice && Park?.Economy is { TpiTagTube: not null } mail )
 			mail.TpiThingType ??= thing => ThemeParkIncThing( thing )?.Entry.InfoId;
+		AttachThemeParkIncScanLevel();
 	}
 
 	private ThemeParkIncCutsceneWorld? tpiCutsceneWorld;

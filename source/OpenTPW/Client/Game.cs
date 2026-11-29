@@ -386,6 +386,8 @@ internal static class Game
 		GuestSimulation.ThemeParkIncNativeGuestsRequested = args.Contains( "--tpi-native-guests" );
 		// the hidden switch of Theme Park Inc's own navigator rules (docs/reverse/TPI-NAVIGATOR.md): off by default until the navigator port is complete
 		GuestSimulation.ThemeParkIncNativeWalkRequested = args.Contains( "--tpi-native-walk" );
+		// hidden: Theme Park Inc's advisor condition scan (docs/reverse/TPI-ADVISOR.md §10), off until every row that can win is ported (D-6)
+		ThemeParkIncAdvisor.ConditionScanRequested = args.Contains( "--tpi-advisor-scan" );
 		var tpiRestartPhase = GetOption( args, "--debug-tpi-restart-smoke", "'capture' or 'restore'" );
 		if ( sliceSmoke && !GameEditions.IsThemeParkInc )
 			throw new ArgumentException( "--tpi-smoke-test drives the experimental Theme Park Inc slice: start it with --load-original-level and Theme Park Inc data (docs/THEME-PARK-INC.md)." );

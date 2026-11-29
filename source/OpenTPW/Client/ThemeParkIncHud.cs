@@ -447,6 +447,10 @@ public sealed partial class ThemeParkIncHud
 		}
 	}
 
+	/// <summary>The refusal of a zone file that the zone's build passed over (it was moved aside, GameFlow.RefuseThemeParkIncZoneFile), as a refused load is shown.</summary>
+	internal void ShowZoneFileRefused( string message ) =>
+		Stack.Push( UiDialogs.Message( "zoneFileRefused", () => message, (() => T( OpenTpwText.Back ), () => Stack.Pop()) ) );
+
 	private void ConfirmParkLoad()
 	{
 		Stack.Push( UiDialogs.Message( "confirmParkLoad", () => T( OpenTpwText.TpiConfirmScienceLoad ),

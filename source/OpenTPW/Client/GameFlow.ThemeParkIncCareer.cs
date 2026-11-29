@@ -21,9 +21,12 @@ internal sealed partial class GameFlow
 	/// <summary>The player file's path: <c>users\&lt;slot + 1&gt;&lt;name&gt;\&lt;name&gt;.GMS</c> under <see cref="ThemeParkIncPlayerRoot"/>.</summary>
 	// [BIN:TPI-EXE:0x777B80 player file path] 0x7763E0(slot) = <root>\save\users\<slot+1><name> (0x776070, 0x776210, 0x776300), then "\" + the name + ".GMS" (".GMI" for the refresh flag);
 	// OpenTPW keeps the users\<slot+1><name>\<name>.GMS layout under its own folder
-	internal static string ThemeParkIncPlayerFilePath() =>
+	internal static string ThemeParkIncPlayerFilePath() => Path.Combine( ThemeParkIncPlayerDirectory(), $"{ThemeParkIncPlayerName}.GMS" );
+
+	/// <summary>The player's folder, <c>users\&lt;slot + 1&gt;&lt;name&gt;</c> under <see cref="ThemeParkIncPlayerRoot"/>: the player file and the zone folders (<see cref="ThemeParkIncZoneSlots"/>).</summary>
+	internal static string ThemeParkIncPlayerDirectory() =>
 		Path.Combine( ThemeParkIncPlayerRoot( SaveFileSystem.GetAbsolutePath( "" ), GameFolder, Path.GetDirectoryName( SetupSettings.GetDefaultPath() )! ),
-			"users", $"1{ThemeParkIncPlayerName}", $"{ThemeParkIncPlayerName}.GMS" );
+			"users", $"1{ThemeParkIncPlayerName}" );
 
 	/// <summary>The game folder whose <c>save</c> folder is the original's own; the browser's saves have none.</summary>
 #if OPENTPW_BROWSER
@@ -87,6 +90,7 @@ internal sealed partial class GameFlow
 		// the same refusal as the park's zone entry (ParkEconomy.EnterThemeParkIncZone), made here so a hand-edited file fails before the Personnel File is torn down
 		if ( career.CurrentZone is { } current && ( current.ParkNumber < 0 || current.ParkNumber >= ThemeParkIncCareer.ZoneNames.Count ) )
 			throw new InvalidDataException( $"The Theme Park Inc player file gives the zone '{zone}' park number {current.ParkNumber}, outside the zone table: {path}" );
+		MigrateThemeParkIncNewCareer( career );
 		var fresh = NewThemeParkIncSession();
 		save.OptionsBytesRaw ??= fresh.OptionsBytesRaw;
 		save.FirstHourTime ??= fresh.FirstHourTime;
@@ -97,6 +101,22 @@ internal sealed partial class GameFlow
 		incSession = save;
 		Log.Trace( $"Theme Park Inc player file loaded: mission {career.MissionCounter}, rank {career.Rank}, firing line {career.FiringLine}, {career.GoldenTickets} golden tickets." );
 		return career;
+	}
+
+	/// <summary>
+	/// Clears the new-career flag of a player file OpenTPW wrote before zone switching, once, when a Science file exists: OpenTPW never cleared the flag before, so its old player files say
+	/// "new" although their career has a Science park, which the screen-9 decision would replace with the prebuilt park. The original never writes that state (the flag is cleared at the first
+	/// world build, before any leave saves), and from zone switching on OpenTPW does not either: a player file with the flag set and a Science file is always an old one. The next leave writes the
+	/// cleared flag, so this runs once per player file. Enter Game without a player file beside a Science file (a save from before the player file) applies it to its new career too.
+	/// </summary>
+	// Lead decision (zone switching plan P1, 2026-11-29): a one-time repair of OpenTPW's own pre-P1 player files, not a port; the player file's format is unchanged
+	internal static bool MigrateThemeParkIncNewCareer( ThemeParkIncCareer career )
+	{
+		if ( !career.NewCareer || ThemeParkIncZoneReadPath( "science" ) is not { } science )
+			return false;
+		career.ClearNewCareer();
+		Log.Info( $"Theme Park Inc career from before zone switching: its new-career flag is cleared once, so its Science park ({science}) continues instead of the prebuilt park." );
+		return true;
 	}
 
 	/// <summary>The session sections of a new player file (tests replace the language's company name lookup).</summary>
@@ -154,23 +174,24 @@ internal sealed partial class GameFlow
 	{
 		if ( Level is not { IsThemeParkIncSlice: true, IsReadOnlyVisit: false, CoopRole: CoopRole.None, Park.Economy: { } economy } level )
 			return;
-		SaveThemeParkIncOnLeave( economy, level.LevelName, level.LevelName == "science" ? SaveThemeParkIncScience : null );
+		SaveThemeParkIncOnLeave( economy, level.LevelName, ThemeParkIncZoneSlots.WritesZone( level.LevelName ) ? () => SaveThemeParkIncZone( level ) : null );
 	}
 
 	/// <summary>
-	/// The leave's save (<c>0x744E10</c> → <c>0x745720</c>): the player file and then the zone's park save, which OpenTPW has for Science only (<paramref name="saveSciencePark"/>, itself writing
-	/// the player file first). Nothing while a load replaces the park or when the park is lost.
+	/// The leave's save (<c>0x744E10</c> → <c>0x745720</c>): the player file and then the zone's park file (<paramref name="saveZonePark"/>, itself writing the player file first), which OpenTPW
+	/// writes for the zones <see cref="ThemeParkIncZoneSlots.WritesZone"/> allows; the other zones write the player file alone. Nothing while a load replaces the park (the lobby one-shot) or when
+	/// the park is lost. A co-op or visited park is never the player's to save, as the online mode saves nothing.
 	/// </summary>
 	// [BIN:TPI-EXE:0x6A47B0 leave park] outside the coaster editor and online modes, with the park's world state not 4 (lost) and the lobby one-shot clear, the leave calls 0x744E10 (the full save
-	// 0x745720 named "autosave"); OpenTPW saves into its own slots (user decision 2026-11-21: one player file, the Science continuation slot)
-	internal void SaveThemeParkIncOnLeave( ParkEconomy economy, string levelName, Action? saveSciencePark )
+	// 0x745720 named "autosave"); OpenTPW saves into its own files (user decision 2026-11-21: one player file; zone files beside it, ThemeParkIncZoneSlots)
+	internal void SaveThemeParkIncOnLeave( ParkEconomy economy, string levelName, Action? saveZonePark )
 	{
-		if ( incReplacingPark || SaveFileSystem == null || economy.IsBankrupt )
+		if ( SaveFileSystem == null || !ThemeParkIncZoneSwitch.SavesOnLeave( ThemeParkIncZoneSwitch.ModeNormal, economy.IsBankrupt, lobbyOneShot: incReplacingPark ) )
 			return;
 		try
 		{
-			if ( saveSciencePark != null )
-				saveSciencePark();
+			if ( saveZonePark != null )
+				saveZonePark();
 			else
 				WriteThemeParkIncPlayerFile( economy, levelName );
 		}

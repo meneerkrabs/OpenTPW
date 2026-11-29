@@ -7,8 +7,8 @@ public sealed class ThemeParkIncFrontEndHost
 {
 	/// <summary>Starts the slice in a zone (<c>arabian</c>, <c>science</c> or <c>water</c>).</summary>
 	public Action<string> EnterWorld { get; init; } = _ => { };
-	/// <summary>Continues the desktop Science save, when a slot exists.</summary>
-	public Action? ContinueScience { get; init; }
+	/// <summary>Load A Game: loads the player file's zone from its file, when there is one (desktop only).</summary>
+	public Action? LoadGame { get; init; }
 	/// <summary>Closes the window (the confirmed Quit Game).</summary>
 	public Action Quit { get; init; } = () => { };
 }
@@ -19,7 +19,7 @@ public sealed class ThemeParkIncFrontEndHost
 /// Theme Park Inc boots into its 3D intro world with front-end screens as overlays; phase 1 has a flat backdrop instead.
 /// Enter Game starts the slice in the zone chosen on the page (science, the original's default for a new player).
 /// </summary>
-// [EXT:tpi-front-end-phase1] the screen follows the Personnel File's table and strings, but it is an OpenTPW start screen with one player (no profiles, no 3D intro world, no sound). Load A Game resumes the local Science slot instead of opening the original save picker; Delete Player, the name box and the Coaster Design Kit are inactive.
+// [EXT:tpi-front-end-phase1] the screen follows the Personnel File's table and strings, but it is an OpenTPW start screen with one player (no profiles, no 3D intro world, no sound). Load A Game loads the player file's zone from its zone file instead of opening the original save picker; Delete Player, the name box and the Coaster Design Kit are inactive.
 public sealed class ThemeParkIncFrontEnd
 {
 	/// <summary>The zones the chooser offers, in page order.</summary>
@@ -160,7 +160,7 @@ public sealed class ThemeParkIncFrontEnd
 		} );
 		// [BIN:TPI-EXE:0x56ab40 enter game] Enter Game (0xc754, filebut, UITEXT 34, help 287) saves the player and enters the player's world; Load A Game (0xc759, UITEXT 35, help 287) opens table 0x9ba364 and Delete Player (0xc755, UITEXT 33, help 288) asks first
 		var enter = FileButton( page, table, "enterGame", 0xC754, ThemeParkIncText.EnterGame, EnterGame, enabled: true );
-		FileButton( page, table, "loadGame", 0xC759, ThemeParkIncText.LoadGame, () => host.ContinueScience?.Invoke(), enabled: host.ContinueScience != null );
+		FileButton( page, table, "loadGame", 0xC759, ThemeParkIncText.LoadGame, () => host.LoadGame?.Invoke(), enabled: host.LoadGame != null );
 		FileButton( page, table, "deletePlayer", 0xC755, ThemeParkIncText.DeletePlayer, () => { }, enabled: false );
 		// [EXT:tpi-front-end-zone-chooser] the original reaches the zones through its campaign; a latched button per zone chooses the one Enter Game starts (science is the new player's default)
 		page.Add( new UiLabel

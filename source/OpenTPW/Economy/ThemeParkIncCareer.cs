@@ -134,6 +134,10 @@ public sealed class ThemeParkIncCareer
 	public bool SwearFilter { get; private set; }
 	/// <summary><c>+0x50</c>: a new career, whose first Science world is the prebuilt park.</summary>
 	public bool NewCareer { get; internal set; }
+
+	/// <summary>The first world build of the career clears its new-career flag (<see cref="ThemeParkIncZoneSwitch.Decide"/>), in every zone.</summary>
+	// [BIN:TPI-EXE:0x74FBE0 new career cleared] mov byte [ecx+0x50], 0; its only caller is screen 9 (0x6A3CAC)
+	public void ClearNewCareer() => NewCareer = false;
 	/// <summary>The CDK registration table (<c>+0x5C</c>) and its count (<c>+0x54</c>) and cursor (<c>+0x58</c>).</summary>
 	public IReadOnlyList<ThemeParkIncCdkEntry> Cards => cards;
 	public int CardCount { get; private set; }

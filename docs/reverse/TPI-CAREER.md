@@ -145,10 +145,12 @@ OpenTPW has one player (`[EXT:tpi-front-end-one-player]`), so the file is `users
 When OpenTPW's save folder is inside the game folder, the file goes to the `save` folder in OpenTPW's configuration folder instead
 (`GameFlow.ThemeParkIncPlayerRoot`). A file above 4 MiB is refused unread; the retail files are about 18 KB. It is used as follows:
 - **Saving the Science park** writes it first, as `0x745720` writes the global save before the park files.
-- **Leaving a Theme Park Inc park** runs the full save (`0x6A47B0` → `0x744E10` → `0x745720`): the player file, then the Science continuation park save
-  (only the player file in a zone without an OpenTPW park slot). Nothing is saved when the park is lost, or when a load replaces the park (in OpenTPW: **Continue saved park** and **Load layout — new session**).
-- **Enter Game** builds the zone's park with its career (`0x56AB40`).
-- **Load A Game** takes the career from it after the park save (`0x7451E0`).
+- **Leaving a Theme Park Inc park** runs the full save (`0x6A47B0` → `0x744E10` → `0x745720`): the player file, then the zone's park file
+  (`users\1New Player\<zone>\autosave.json`, written for Science only until the fresh Water and Arabian build; the other zones write the player file alone). Nothing is saved when the park is
+  lost, or when a load replaces the park (in OpenTPW: **Continue saved park** and **Load layout — new session**).
+- **Enter Game** builds the zone's park with its career (`0x56AB40`) through screen 9's decision (THEME-PARK-INC.md, "Zone switching"): the zone's park file, the prebuilt Science park
+  for a new career, or the fresh build. The first build of a career clears `+0x50` (`0x74FBE0`, in every zone), and the leave writes the cleared flag.
+- **Load A Game** goes to the zone the player file's header names (`0x74D443`, `0x547C81`) and loads that zone's park file with the player file's career (`0x7451E0`).
 
 A park save also carries the career. A Theme Park Inc park save from before the career is refused with a message (user decision, 2026-11-21). A mission counter
 outside the region table (0 to 23) is refused in a park save and in a player file; an advance past the table opens no region.
@@ -164,7 +166,8 @@ listed `0x538F30` as the Get Promoted dialog. That dialog is the obstacle and ti
 - **The mission controller** is ported since November 21, 2026 ([TPI-MISSIONS.md](TPI-MISSIONS.md)): the exit statistics, the requirements, the messages and the
   completion tick with its extent, next obstacle and statistics. The camera flights and the obstacles as world things followed (§5, §6 there); still
   open: the end sequence and message 0x2C.
-- **The mission window**, the prebuilt-park choice of `+0x50`, the zone switch and the per-zone park files.
+- **The mission window.** The prebuilt-park choice of `+0x50`, the zone switch and the per-zone park files are ported since November 29, 2026 (THEME-PARK-INC.md, "Zone switching"),
+  apart from the fresh Water and Arabian build and its zone files, the lobby and the coaster editor.
 - **The meaning of some fields:** `+0x20..+0x29` beyond `+0x20`, `+0x58`, the history, the zone records' `+0x04`/`+0x0A` fields, and the
   `0xA6C0A0` and `0xAA0180` objects.
 - **The CDK registration scan** of `data\cdk registration\*.cdk`. None ships; a folder with `.cdk` files is refused, because the validation's

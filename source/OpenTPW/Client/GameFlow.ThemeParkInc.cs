@@ -29,49 +29,10 @@ internal sealed partial class GameFlow
 		IncFrontEnd = new ThemeParkIncFrontEnd( Strings, new ThemeParkIncFrontEndHost
 		{
 			EnterWorld = zone => QueueLevel( zone, () => EnterThemeParkIncZone( zone ) ),
-			ContinueScience = !OperatingSystem.IsBrowser() && File.Exists( IncScienceSavePath() ) ? QueueScienceContinuation : null,
+			LoadGame = ThemeParkIncLoadGameAvailable() ? QueueThemeParkIncLoadGame : null,
 			Quit = Quit
 		}, UiFonts.CachedLoader( GameLanguage.Current ) );
 		Log.Trace( "Theme Park Inc front end: the Personnel File (experimental slice; Enter Game starts the chosen zone)." );
-	}
-
-	/// <summary>Enter Game: the zone's park starts with the player's career (the player file's, or a new one).</summary>
-	// [BIN:TPI-EXE:0x56AB40 enter game] the panel selects the player, which loads the player's global save, and changes to the zone
-	private void EnterThemeParkIncZone( string zone )
-	{
-		var frontEnd = IncFrontEnd;
-		ThemeParkIncCareer? career;
-		try { career = LoadThemeParkIncPlayerCareer( zone ); }
-		catch ( Exception error ) when ( error is IOException or InvalidDataException or UnauthorizedAccessException or NotSupportedException )
-		{
-			if ( frontEnd == null )
-				throw;
-			frontEnd.ShowLoadFailure( error.Message );
-			return;
-		}
-		using ( ParkEconomy.EnterThemeParkIncCareer( career ) )
-			StartLevel( zone, original: true, developerPanels: false );
-	}
-
-	private void QueueScienceContinuation()
-	{
-		var frontEnd = IncFrontEnd;
-		if ( frontEnd == null )
-			return;
-		QueueLevel( "science", () =>
-		{
-			if ( !ReferenceEquals( IncFrontEnd, frontEnd ) )
-				return;
-			try { ContinueThemeParkIncScience(); }
-			catch ( Exception error ) when ( error is IOException or InvalidDataException or UnauthorizedAccessException
-				or ArgumentException or InvalidOperationException or NotSupportedException )
-			{
-				if ( ReferenceEquals( IncFrontEnd, frontEnd ) )
-					frontEnd.ShowLoadFailure( error.Message );
-				else
-					throw;
-			}
-		} );
 	}
 
 	/// <summary>Starts the experimental HUD over a Theme Park Inc level (called from StartLevel, after TearDown).</summary>
@@ -153,6 +114,8 @@ internal sealed partial class GameFlow
 		if ( level.Park?.Economy is { } rated && hud.Speed != GameSpeed.Paused )
 			rated.TpiSpeedRate = GameSpeedScale.Of( hud.Speed );
 		level.Update();
+		// the in-park frame's tail: a zone change the update asked for leaves the park (0x6A4FD0)
+		TakeThemeParkIncZoneSwitches( level );
 		GameAudio.Update( level.Guests?.GetStatistics().InPark ?? 0 );
 		if ( level.Park?.Economy.TpiWeather is { } weather )
 		{

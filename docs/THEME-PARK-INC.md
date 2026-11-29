@@ -102,8 +102,8 @@ world and only file, language, display or sound options) opens the Personnel Fil
 
 **What the slice shows and runs.** The base terrain (`base.MD2` heightfield and meshes), the lake, the
 path layer (`pathtex` textures), the monorail (part of the terrain meshes), guests with their sprites,
-and the world's sound and music. Science also loads the sole shipped `PreBuilt/prebuilt.TPWS`: its
-paths, placed objects and fixed-item records. Arabian and water have no matching shipped prebuilt
+and the world's sound and music. A new career's Science world also loads the sole shipped `PreBuilt/prebuilt.TPWS`: its
+paths, placed objects and fixed-item records (a returning career loads its Science zone file instead; see "Zone switching" below). Arabian and water have no matching shipped prebuilt
 save and still use the default fixed items (the Bus from setup is `[EXT:tpi-bus-from-setup]`). The camera is the park camera (pan, rotate,
 zoom); the sandbox developer panels are off. On top of that the slice adds:
 
@@ -169,6 +169,29 @@ the current world on preflight/construction failure. See [PARK-SAVES.md](PARK-SA
 for the separate `.tpilayout` format, exact state boundaries and verification limits.
 
 **Science continuation.** The desktop pause menu can [save and continue a solo Science park](PARK-SAVES.md#experimental-science-continuation-on-desktop) in OpenTPW's own format. This is separate from layout checkpoints and does not resume the original Science prebuilt's simulation state.
+
+**Zone switching** (phase P1 of the zone switching plan, November 29, 2026). The original never holds two zones: a zone change saves the park it leaves, tears it down and builds
+the target zone's world. OpenTPW now runs the same machine for a solo desktop park:
+
+- **The request and state** (`ThemeParkIncZoneSwitch`): `0x6A26B0(zone, force)` sets the target `0xB8BA64` and the state `0xB8C040 = 4` unless the zone is already viewed and `force` is
+  clear; `0x6A2620` sets the state. The in-park frame's tail (`0x6A4FD0`) leaves the park in states 3 to 5. The 1750 gate's flight end in Science asks for Water (`0x5D0A32`), and the
+  game flow performs it: the leave, then the build.
+- **The leave** (`0x6A47B0`): the full save runs unless the mode is online or the coaster editor, the park is lost, or a load replaces the park (the lobby one-shot). It writes the
+  player file, then the zone file `users/1New Player/<zone>/autosave.json`. Then the park is torn down and the target becomes the zone (`0x42A360`, the career's `ChangeTheme 0x74F330`).
+- **Screen 9's decision** (`0x6A3150`), in the original's order: (a) the zone's park file, when it loads; (b) a new career (`+0x50`) is cleared (`0x74FBE0`, in every zone), and in Science
+  the prebuilt park loads; (c) with neither loaded, the fresh build. Enter Game builds its zone through the same decision, and so does `--load-original-level` for a zone (with a new career,
+  as before, and without step a: the command line never reads a zone file). A Science park is therefore the prebuilt park only for a new career: a returning career loads its Science zone file, or gets a Science level without the prebuilt park when it
+  has none. When a new career's park file and the prebuilt both load, the original loads the prebuilt into the same world after the file; which parts of the file survive is not read, and
+  OpenTPW builds the prebuilt park alone. The original never reaches that case in play; OpenTPW's own player files from before zone switching did (they never cleared the flag), so
+  loading one beside a Science file clears the flag once (PARK-SAVES.md). A zone file OpenTPW refuses is moved aside before the fresh build, and one it cannot read refuses the build; neither is written over (PARK-SAVES.md). The fresh Science build
+  without the prebuilt park (a returning career with no Science file) is covered by the decision's tests here; its native smoke coverage comes with the fresh-world init and build
+  (phases P2 and P3).
+- **Load A Game** goes to the zone the player file's header names (`0x74D443`: the theme word, when it is not -1 or the lobby) and loads that zone's file (`0x547C81`); it is offered when
+  that file exists. It keeps the continuation it has always run; whether it should also run the original's post-load steps (`0x43F900`, the re-route after a load, the advisor scan reset,
+  and screen 9 after `0x547C81`) is a pending user decision.
+- **Gated** (later packages): Water and Arabian zone files are not written yet (a constant gate until their fresh build is ported, P3), so a switch to them still starts today's empty
+  slice; the lobby (zone 3, with its user flush), the coaster editor (state 5, mode 3), the online mode (1) and mode 2's broadcasts; `.TPWI` and `.GMI` park files; the save's walk over the
+  other zones' files (OpenTPW has one save name, so it would copy nothing); the browser, which has no Theme Park Inc continuation yet; and co-op or visited parks.
 
 **What it leaves out.** No guard chase or first aid and no guest who watches a performing entertainer (research and training run in play once the career reaches the missions that list the research room, 1, and the
 training room, 2 or 1 after the obstacle research), no challenge whose value OpenTPW cannot measure, and no obstacle mission that can be completed (the
@@ -615,8 +638,8 @@ executable, which the script's `--check` does not repeat: it reproduces the two 
 - **Zone chooser** (`[EXT:tpi-front-end-zone-chooser]`): the original reaches Polar Zone and Arabian Nights only through its campaign and Overview Map, so the page offers a latched
   button per zone (Land of Invention = science, Polar Zone = water, Arabian Nights = arabian, named by `THEMENAMES.str`) above Enter Game. The label above them is OpenTPW's
   (`OpenTpwText.TpiZoneChooser`).
-- **Load A Game** resumes the [local OpenTPW Science save](PARK-SAVES.md#experimental-science-continuation-on-desktop), independent of the selected zone, with the career of the player file (below). It is disabled in the browser or when the slot does not exist. This is not the original save picker.
-- **The player file** (since November 21, 2026): the career is the Global Master Save `opentpw-tpi/users/1New Player/New Player.GMS` in OpenTPW's own save folder, never the original's `save\users` (user decisions, one player and OpenTPW's own folder). Enter Game builds the zone's park with its career, saving the Science park writes it and leaving a park runs the full save (the player file, then the Science park save) ([TPI-CAREER.md](reverse/TPI-CAREER.md) §3.4).
+- **Load A Game** loads the [zone file](PARK-SAVES.md#experimental-science-continuation-on-desktop) of the zone the player file names, independent of the selected zone, with the career of the player file (below). It is disabled in the browser, without a player file, or when that zone has no file. This is not the original save picker.
+- **The player file** (since November 21, 2026): the career is the Global Master Save `opentpw-tpi/users/1New Player/New Player.GMS` in OpenTPW's own save folder, never the original's `save\users` (user decisions, one player and OpenTPW's own folder). Enter Game builds the zone's park with its career through screen 9's decision (the zone file, the prebuilt park for a new career, or the fresh build), saving the Science park writes it and leaving a park runs the full save (the player file, then the zone file) ([TPI-CAREER.md](reverse/TPI-CAREER.md) §3.4).
 - **Delete Player** and **Coaster Design Kit** remain inactive. **Quit Game** (and Escape) asks for confirmation (cancel has the focus), and the tick closes the window.
 - Desktop: `--front-end`, or a plain start with Theme Park Inc data (`OPENTPW_GAME_PATH`/`--game-path` and no world), opens the page; `--load-original-level` still starts a world
   directly. The setup wizard and the remembered edition still ask for a world and start it directly in this phase, and the browser keeps its up-front theme choice.

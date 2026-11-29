@@ -152,6 +152,8 @@ internal sealed partial class GameFlow : IDisposable
 	/// <summary>Queues a transition into <paramref name="level"/>; it waits until <see cref="LevelDataReady"/> says the level's files are there.</summary>
 	public void QueueLevel( string level, Action transition, bool prepareBuyWindow = false )
 	{
+		// a Theme Park Inc zone change waiting in the transition this replaces will not run
+		EndReplacedThemeParkIncZoneSwitch( pending );
 		AbandonParkBuild();
 		prepareBuyWindowArt = prepareBuyWindow;
 		buyWindowPreparation = null;

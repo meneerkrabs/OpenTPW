@@ -178,7 +178,17 @@ public sealed class ParkEconomyRuntime
 	/// </summary>
 	public static ParkEconomyRuntime ForThemeParkIncLevel( OriginalPark park, WorldSeed? seed = null )
 	{
-		var economy = CreateThemeParkIncEconomy( park, seed );
+		ArgumentNullException.ThrowIfNull( park );
+		EconomyApproximations.LogOnce();
+		var settings = BalanceSettings.LoadThemeParkInc( park.LevelName );
+		var catalog = EconomyObjectCatalog.Load( park.LevelName, easy: false );
+		var economy = new ParkEconomy( settings, catalog, ParkGameMode.FullSimulation, (seed ?? WorldSeed.Default).EconomyStream, EconomyRules.ThemeParkIncMoney );
+		// [EXT:tpi-history-fresh-start] retain the saved numeric history and live inputs while this money-only path keeps its fresh clock/calendar and finance; the first host close crosses that boundary
+		// [EXT:tpi-history-five-series] the traced native TPI graph (0x5630B0) selects arrivals/people/rating; the shared host five-series state also retains separately proven happiness/stay measurements; this path adds no graph to the text-only TPI HUD
+		if ( park.Save?.Statistics is { } statistics )
+			economy.StatisticsHistory.RestoreOriginal( statistics );
+		Log.Trace( $"Park economy: Theme Park Inc money rules; {park.LevelName} balance from {string.Join( ", ", settings.Standard.Sources )}; "
+			+ $"cash ${economy.Balance}, entrance fee ${economy.EntranceFee}, {economy.Catalog.Objects.Count} catalogue objects, Theme Park Inc staff ({(economy.TpiStaff == null ? "none" : "all six roles, the guards without chase and first aid")}), Theme Park Inc challenges ({(economy.TpiChallenges == null ? "none" : "ported types only")}), research and training in play once a mission offers their rooms (the research room from mission 1, the training room from mission 2, or 1 after the obstacle research)." );
 		return new ParkEconomyRuntime( economy, import: null )
 		{
 			Start = new ParkStart( ParkStartKind.FullSimulation, ParkGameMode.FullSimulation, EasyBalance: false, ImportShippedSave: false ),
@@ -195,33 +205,22 @@ public sealed class ParkEconomyRuntime
 	public static ParkEconomyRuntime ForThemeParkIncNativePark( OriginalPark park, ThemeParkIncSavePayload file, WorldSeed? seed = null )
 	{
 		ArgumentNullException.ThrowIfNull( file );
-		var economy = CreateThemeParkIncEconomy( park, seed );
-		foreach ( var line in ThemeParkIncNativePark.Import( economy, file ) )
+		var level = ForThemeParkIncLevel( park, seed );
+		level.Detach();
+		foreach ( var line in ThemeParkIncNativePark.Import( level.Economy, file ) )
 			Log.Trace( $"Native park load: {line}" );
-		return new ParkEconomyRuntime( economy, import: null )
-		{
-			Start = new ParkStart( ParkStartKind.FullSimulation, ParkGameMode.FullSimulation, EasyBalance: false, ImportShippedSave: false ),
-			NativeLoad = true
-		};
+		return new ParkEconomyRuntime( level.Economy, import: null ) { Start = level.Start, NativeLoad = true };
 	}
 
 	/// <summary>The economy was loaded from a native Theme Park Inc park file (<see cref="ForThemeParkIncNativePark"/>): its gate is the file's.</summary>
 	public bool NativeLoad { get; private init; }
 
-	private static ParkEconomy CreateThemeParkIncEconomy( OriginalPark park, WorldSeed? seed )
+	/// <summary>Stops following the economy's events (a runtime that hands its economy to another).</summary>
+	private void Detach()
 	{
-		ArgumentNullException.ThrowIfNull( park );
-		EconomyApproximations.LogOnce();
-		var settings = BalanceSettings.LoadThemeParkInc( park.LevelName );
-		var catalog = EconomyObjectCatalog.Load( park.LevelName, easy: false );
-		var economy = new ParkEconomy( settings, catalog, ParkGameMode.FullSimulation, (seed ?? WorldSeed.Default).EconomyStream, EconomyRules.ThemeParkIncMoney );
-		// [EXT:tpi-history-fresh-start] retain the saved numeric history and live inputs while this money-only path keeps its fresh clock/calendar and finance; the first host close crosses that boundary
-		// [EXT:tpi-history-five-series] the traced native TPI graph (0x5630B0) selects arrivals/people/rating; the shared host five-series state also retains separately proven happiness/stay measurements; this path adds no graph to the text-only TPI HUD
-		if ( park.Save?.Statistics is { } statistics )
-			economy.StatisticsHistory.RestoreOriginal( statistics );
-		Log.Trace( $"Park economy: Theme Park Inc money rules; {park.LevelName} balance from {string.Join( ", ", settings.Standard.Sources )}; "
-			+ $"cash ${economy.Balance}, entrance fee ${economy.EntranceFee}, {economy.Catalog.Objects.Count} catalogue objects, Theme Park Inc staff ({(economy.TpiStaff == null ? "none" : "all six roles, the guards without chase and first aid")}), Theme Park Inc challenges ({(economy.TpiChallenges == null ? "none" : "ported types only")}), research and training in play once a mission offers their rooms (the research room from mission 1, the training room from mission 2, or 1 after the obstacle research)." );
-		return economy;
+		Economy.EventRaised -= LogEvent;
+		Economy.EventRaised -= ForwardEvent;
+		Economy.Objectives.PresentationPosted -= ForwardChallengePresentation;
 	}
 
 	/// <summary>Wraps a separately validated and restored economy without importing or opening a shipped park.</summary>

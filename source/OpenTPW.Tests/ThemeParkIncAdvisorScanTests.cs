@@ -61,6 +61,12 @@ public sealed class ThemeParkIncAdvisorScanTests : ThemeParkIncScienceTestBase
 		public IReadOnlyList<AdvisorLoanSlot> LoanSlots => Slots;
 		public bool LoanAvailable() => ThemeParkIncConditions.LoanAvailable( Slots, index => Amounts[index], () => Worth );
 		public ushort StrandedRideExit() => Stranded?.Invoke() ?? 0;
+		public IThemeParkIncStatistics Statistics => throw new NotSupportedException( "The P3 scan tests give no statistics." );
+		public int MaxInPark( int kind ) => throw new NotSupportedException();
+		public int StaffRoomCapacity => throw new NotSupportedException();
+		public int LifetimeVisitors => throw new NotSupportedException();
+		public bool PoolHasCandidate( ThemeParkIncStaffRole role ) => throw new NotSupportedException();
+		public int LitterPercent => throw new NotSupportedException();
 	}
 
 	// ---------------------------------------------------------------- the gates

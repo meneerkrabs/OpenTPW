@@ -182,13 +182,25 @@ internal interface IThemeParkIncConditionWorld
 	ushort StrandedRideExit();
 	/// <summary>The first-hour counter (<c>0xBFCC4C</c>), which the gates read in minutes.</summary>
 	uint FirstHourCounter { get; }
+	/// <summary>The analyser's statistics over the park's lists (<see cref="IThemeParkIncStatistics"/>), the P6 callbacks' inputs; taken afresh for each evaluation.</summary>
+	IThemeParkIncStatistics Statistics { get; }
+	/// <summary><c>StaffPoolInfo.Max&lt;Role&gt;InPark</c> of a staff class (<c>0xA021FC</c>..<c>0xA02210</c>).</summary>
+	int MaxInPark( int kind );
+	/// <summary><c>AllStaffConstants.StaffRoomCapacity</c> (<c>0xA0229C</c>).</summary>
+	int StaffRoomCapacity { get; }
+	/// <summary>The analyser's <c>mLifetimeVisitors</c> (<c>0x5B2560</c>: <c>+0x22830</c>), raised once per admission (<c>0x5AEF40</c> from <c>0x5C0E10</c>).</summary>
+	int LifetimeVisitors { get; }
+	/// <summary>Whether a valid slot of the hire pool holds a candidate of the role (<c>0x630CE0</c> over the 32 slots, the candidate's type <c>+0</c>).</summary>
+	bool PoolHasCandidate( ThemeParkIncStaffRole role );
+	/// <summary>The littered share (<c>0x5B80D0</c>, <see cref="ThemeParkIncParkAwards.LitterPercent"/>).</summary>
+	int LitterPercent { get; }
 }
 
 /// <summary>
 /// The score callbacks of the condition scan that P3 ports (docs/reverse/TPI-ADVISOR.md §10): the twenty pricing rows (<c>0x725170</c>..<c>0x725ED0</c> over <c>0x725090</c>), the money rows and the
 /// ride-exit rows. A callback that names a thing writes the scorer's locate words (<c>+4</c>, <c>+8</c>) through <paramref name="locate"/>.
 /// </summary>
-internal static class ThemeParkIncConditions
+internal static partial class ThemeParkIncConditions
 {
 	/// <summary>One pricing callback: its <c>Pricing[i]</c> index, the finder, whether it is a <c>Lots</c> row, whether it passes the tool-mode filter first, and the scorer word it answers.</summary>
 	internal readonly record struct PricingRow( int Index, bool Cheap, bool Lots, bool Filtered, int ScoreOffset );
@@ -233,7 +245,7 @@ internal static class ThemeParkIncConditions
 	internal const int RideExitScoreOffset = 0x73C;
 
 	/// <summary>Whether P3 ports the callback (the pricing, money and ride-exit rows), the wages row <c>0x7202D0</c> excepted.</summary>
-	internal static bool Ported( uint callback ) => Pricing.ContainsKey( callback )
+	internal static bool Ported( uint callback ) => Pricing.ContainsKey( callback ) || Rows.ContainsKey( callback )
 		|| callback is WealthHigh or WealthHighRepayLoan or TakeLoan or InTheRedSixMonths or InTheRedThreeMonths or InTheRedMonthLeft or RideExitBlocked or RideExitBlockedFirstPlays;
 
 	/// <summary>The tool-mode filter (<c>0x71C380</c>): <c>UISelectionModeMessageFilter</c> is set and the tool mode is 0.</summary>

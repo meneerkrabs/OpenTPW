@@ -15,6 +15,55 @@ public sealed partial class Level
 		public IEnumerable<ThemeParkIncPriceObject> PriceObjects( ParkEconomy economy ) => level.ThemeParkIncPriceObjects( economy );
 
 		public ushort StrandedRideExit() => level.ThemeParkIncStrandedRideExit();
+
+		public IReadOnlyList<ThemeParkIncScanAttraction> Attractions( ParkEconomy economy ) => level.ThemeParkIncScanAttractions( economy );
+	}
+
+	/// <summary>
+	/// The attraction things as the analyser's statistics read them (<see cref="ThemeParkIncScanAttraction"/>): the object list's placed objects, newest first, with their type's keys; an attraction
+	/// thing without an economy record (an obstacle, the lake, the gate) is open, free, at level 0 and runs no plant script; an entry no placed object holds is left out.
+	/// </summary>
+	// [BIN:TPI-EXE:0x5DB5FB attraction open word] the constructor stores the open word +0x7C = 1 and the usage flags +0x42 (0x5DB61E..0x5DB79A) from the type's UsageInfo keys; the open and close of a
+	// Theme Park Inc attraction (0x5E1DC0, 0x5E3400) set +0x7C and the script's VAR_RIDECLOSED together, which OpenTPW keeps as the runtime's open state (Level.ThemeParkIncAwards)
+	private IReadOnlyList<ThemeParkIncScanAttraction> ThemeParkIncScanAttractions( ParkEconomy economy )
+	{
+		var byInstance = new Dictionary<int, OriginalObject>();
+		foreach ( var (item, instance) in economyInstances ?? new() )
+			byInstance[instance] = item;
+		Dictionary<int, OriginalObject>? byThing = null;
+		var list = new List<ThemeParkIncScanAttraction>();
+		foreach ( var entry in economy.ThemeParkIncObjectList )
+		{
+			OriginalObject? item;
+			if ( entry > 0 )
+				item = byInstance.GetValueOrDefault( entry );
+			else
+			{
+				if ( byThing == null )
+				{
+					byThing = new Dictionary<int, OriginalObject>();
+					foreach ( var candidate in Objects.Objects )
+						byThing.TryAdd( candidate.ThingId, candidate );
+				}
+				item = byThing.GetValueOrDefault( -entry );
+			}
+			if ( item is not { IsDeleted: false } || item.ThingId is < 1 or > ushort.MaxValue )
+				continue;
+			var settings = item.Entry.Settings;
+			int Flag( string key, int bit ) => settings.GetInt( key, 0 ) != 0 ? bit : 0;
+			var flags = Flag( "UsageInfo.ProvidesRelief", ThemeParkIncStatistics.Relief ) | Flag( "UsageInfo.ChillsYouOut", ThemeParkIncStatistics.StaffRoom )
+				| Flag( "UsageInfo.ThinkingSpace", ThemeParkIncStatistics.ResearchRoom ) | Flag( "UsageInfo.TrainingRoom", ThemeParkIncStatistics.TrainingRoom )
+				| Flag( "UsageInfo.RequiresWatering", ThemeParkIncStatistics.Plant );
+			var kind = settings.GetInt( "Info.WhichUIType", -1 );
+			var type = unchecked( (ushort)settings.GetInt( "Info.Id", 0 ) );
+			var (infoDesk, photoBooth, gender) = (settings.GetInt( "UsageInfo.IsInfoDesk", 0 ), settings.GetInt( "UsageInfo.IsPhotoBooth", 0 ), settings.GetInt( "Info.GenderSpecific", 0 ));
+			var thing = (ushort)item.ThingId;
+			if ( entry > 0 && economy.TryGetObject( entry, out var state ) )
+				list.Add( economy.ThemeParkIncScanAttractionOf( state, thing, type, kind, flags, infoDesk, photoBooth, gender, item.Runtime.IsOpen ) );
+			else
+				list.Add( new ThemeParkIncScanAttraction( thing, type, kind, true, 0, item.Runtime.IsOpen, flags, 100f, 0, 0, infoDesk, photoBooth, gender ) );
+		}
+		return list;
 	}
 
 	/// <summary>

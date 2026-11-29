@@ -15,7 +15,8 @@ The descriptor initializer 0x729530 fills the real table in the sandbox; then:
   counter's increments);
 - the full update 0x718190 of one winning pricing row: its draws at the scan, the second score, the record's score
   and the playback's score;
-- the caption tag records the P3 rows' responses use, against ThemeParkIncAdviceResponse.cs.
+- the caption tag records the P3 and P6 rows' responses use, against ThemeParkIncAdviceResponse.cs;
+- the P6 rows and the analyser's statistics they call (tpi_advisor_conditions_oracle.py).
 Each expected value is a DataRow of source/OpenTPW.Tests/ThemeParkIncAdvisorScanTests.cs, which the managed tests
 replay. The game is never launched; nothing is written.
 """
@@ -24,6 +25,7 @@ import re
 import struct
 from pathlib import Path
 
+import tpi_advisor_conditions_oracle
 from x86_harness import Image, Sandbox, executable_path, x86
 
 SCORER = 0xC65220
@@ -591,6 +593,8 @@ def main():
     parser.add_argument('--tests', type=Path, default=Path('source/OpenTPW.Tests/ThemeParkIncAdvisorScanTests.cs'))
     parser.add_argument('--scan', type=Path, default=Path('source/OpenTPW/Economy/ThemeParkIncAdvisorScan.cs'))
     parser.add_argument('--responses', type=Path, default=Path('source/OpenTPW/Economy/ThemeParkIncAdviceResponse.cs'))
+    parser.add_argument('--conditions', type=Path, default=Path('source/OpenTPW.Tests/ThemeParkIncAdvisorConditionTests.cs'))
+    parser.add_argument('--schema', type=Path, default=Path('content/data/tpi-advisor-schema.toml'))
     args = parser.parse_args()
     image = Image.load(executable_path('tpi'))
     test_text = args.tests.read_text(encoding='utf-8')
@@ -604,6 +608,8 @@ def main():
     tags = check_tags(image, args.responses.read_text(encoding='utf-8'))
     print(f'6 gate lists and 664 row gates, {gates} gate checks, {scans} scans, {pricing} pricing cases, {finders} finder cases, {money} money cases, '
           f'{stranded} stranded scans, {chain} update chains and {tags} tag records match')
+    # the P6 rows and their statistics (tpi_advisor_conditions_oracle.py)
+    print(tpi_advisor_conditions_oracle.run(image, args.conditions.read_text(encoding='utf-8'), args.schema))
 
 
 if __name__ == '__main__':

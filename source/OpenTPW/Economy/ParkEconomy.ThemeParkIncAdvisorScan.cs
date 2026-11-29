@@ -7,6 +7,8 @@ internal interface IThemeParkIncScanLevel
 	IEnumerable<ThemeParkIncPriceObject> PriceObjects( ParkEconomy economy );
 	/// <summary>The ride whose exit a stranded person blocks (<c>0x5B7860</c> with 1), raising the stamp counter once per person examined; 0 for none.</summary>
 	ushort StrandedRideExit();
+	/// <summary>The attraction things (class 3) as the analyser's statistics read them, newest first (<see cref="ThemeParkIncScanAttraction"/>); the economy's own objects unless the level knows more.</summary>
+	IReadOnlyList<ThemeParkIncScanAttraction> Attractions( ParkEconomy economy ) => economy.ThemeParkIncScanAttractions();
 }
 
 public sealed partial class ParkEconomy
@@ -48,7 +50,77 @@ public sealed partial class ParkEconomy
 		// [EXT:tpi-capability-gates] the first-hour counter 0xBFCC4C (raised by the world tick 0x64947F whenever the world word >> 2 changes, reset at a new career's first world 0x6A4442, saved as the
 		// GMS's mFirstHourTime) is not ticked yet (P7, lead decision 2026-11-26): the gates read 0 minutes, which allows every gated row
 		public uint FirstHourCounter => 0;
+
+		public IThemeParkIncStatistics Statistics => new ThemeParkIncStatisticsView( economy.ThemeParkIncScanStaff,
+			() => economy.TpiScanLevel is { } level ? level.Attractions( economy ) : economy.ThemeParkIncScanAttractions(), economy.TpiStaff?.Settings.RestLevel ?? 0 );
+
+		// [BIN:TPI-EXE:0x7208FC park maximum] the globals 0xA021FC (handymen), 0xA02200 (mechanics), 0xA02204 (entertainers), 0xA02208 (guards), 0xA0220C (researchers) and 0xA02210 (gardeners) hold
+		// StaffPoolInfo.Max<Role>InPark of the level's Standard.sam, which the park-maximum check 0x631490 reads too
+		public int MaxInPark( int kind ) => economy.TpiStaff is { } staff && RoleOfKind( kind ) is { } role ? staff.Settings.Roles[role].MaxInPark : 0;
+
+		// [BIN:TPI-EXE:0x72443F staff room capacity] the global 0xA0229C, AllStaffConstants.StaffRoomCapacity
+		public int StaffRoomCapacity => economy.TpiStaff?.Settings.StaffRoomCapacity ?? 0;
+
+		// [BIN:TPI-EXE:0x5B2560 lifetime visitors] the analyser's +0x22830, raised only by 0x5AEF40 from the admission's booking 0x5C0E10: the economy's admissions (BookAdmission, the same port)
+		public int LifetimeVisitors => unchecked( (int)economy.Counters[ParkCounters.Admissions] );
+
+		// [BIN:TPI-EXE:0x630CE0 pool slot] i below 32 (unsigned jae) and the slot's valid byte +0x11 give the 32-byte candidate at the world's +32·i, whose type +0 is the role (0 handyman, 1 mechanic, ...,
+		// the hire switch 0x630D10); a candidate being placed (+0x12) is still valid
+		public bool PoolHasCandidate( ThemeParkIncStaffRole role ) => economy.TpiStaff?.Slots.Any( slot => slot?.Role == role ) ?? false;
+
+		public int LitterPercent => ThemeParkIncParkAwards.LitterPercent( economy.TpiAwardPark ?? new ThemeParkIncEconomyCells( economy ) );
+
+		private static ThemeParkIncStaffRole? RoleOfKind( int kind ) => kind switch
+		{
+			4 => ThemeParkIncStaffRole.Mechanic,
+			5 => ThemeParkIncStaffRole.Handyman,
+			6 => ThemeParkIncStaffRole.Entertainer,
+			7 => ThemeParkIncStaffRole.Guard,
+			8 => ThemeParkIncStaffRole.Researcher,
+			0x14 => ThemeParkIncStaffRole.Gardener,
+			_ => null
+		};
 	}
+
+	/// <summary>The cells of the economy's map as the park measures read them, for an economy without a level (no staff or attraction list).</summary>
+	private sealed class ThemeParkIncEconomyCells( ParkEconomy economy ) : IThemeParkIncAwardPark
+	{
+		public byte CellType( int x, int y ) => economy.Litter.Cells?.PrimaryTypeAt( x, y ) ?? 0;
+		public bool HasLitter( int x, int y ) => economy.Litter.TypeAt( x, y ) != LitterType.None;
+		public bool HasTrackRecord( int x, int y ) => economy.Litter.Cells is { } cells && StaffPlacementRules.IsTrackRecordCell( cells, x, y );
+		public short Security( int x, int y ) => economy.Litter.Environment.At( x, y ).Security;
+		public IReadOnlyList<ThemeParkIncAwardStaff> Staff => Array.Empty<ThemeParkIncAwardStaff>();
+		public IReadOnlyList<ThemeParkIncAwardAttraction> Attractions => Array.Empty<ThemeParkIncAwardAttraction>();
+	}
+
+	/// <summary>The staff things as the analyser's statistics read them (<see cref="ThemeParkIncScanStaff"/>): the placed members, newest first; a dismissed member leaves the list at once.</summary>
+	// [BIN:TPI-EXE:0x637E43 destroyed flag] the destroy 0x637C40 sets a thing's byte +3 before the turn's deferred free; OpenTPW removes a dismissed member at once, so the flag is never seen set
+	internal IReadOnlyList<ThemeParkIncScanStaff> ThemeParkIncScanStaff() => TpiStaff?.Members.Select( member => new ThemeParkIncScanStaff( unchecked( (ushort)member.ThingId ),
+		ThemeParkIncStatistics.KindOf( member.Role ), false, ThemeParkIncStaffWorld.DisplayCategory( member ), member.State, member.Energy, member.PatrolArea ) ).ToArray()
+		?? Array.Empty<ThemeParkIncScanStaff>();
+
+	/// <summary>
+	/// The attraction things as the analyser's statistics read them without a level: the objects of the object list with an economy record, their type's keys from the catalogue (which keeps no
+	/// <c>UsageInfo.IsInfoDesk</c>, <c>UsageInfo.ThinkingSpace</c>, <c>UsageInfo.TrainingRoom</c> or <c>Info.GenderSpecific</c>: the level's list has them).
+	/// </summary>
+	internal IReadOnlyList<ThemeParkIncScanAttraction> ThemeParkIncScanAttractions()
+	{
+		var list = new List<ThemeParkIncScanAttraction>();
+		foreach ( var entry in ThemeParkIncObjectList )
+		{
+			if ( entry <= 0 || !objects.TryGetValue( entry, out var item ) || !Catalog.TryGet( item.InfoId, out var info ) )
+				continue;
+			var flags = (info.ProvidesRelief ? ThemeParkIncStatistics.Relief : 0) | (info.ChillsYouOut ? ThemeParkIncStatistics.StaffRoom : 0)
+				| (info.RequiresWatering ? ThemeParkIncStatistics.Plant : 0);
+			list.Add( ThemeParkIncScanAttractionOf( item, ThemeParkIncThingOf( entry ), unchecked( (ushort)item.InfoId ), info.WhichUIType, flags, 0, info.IsPhotoBooth ? 1 : 0, 0 ) );
+		}
+		return list;
+	}
+
+	/// <summary>An object with an economy record as the statistics read it, its type's keys given.</summary>
+	internal ThemeParkIncScanAttraction ThemeParkIncScanAttractionOf( ParkObjectState item, ushort thing, ushort type, int kind, int flags, int infoDesk, int photoBooth, int gender, bool? open = null ) =>
+		new( thing, type, kind, !IsThemeParkIncSpecialRidePending( item.Id ), item.Level, open ?? item.IsOpen, flags, (float)item.Repair, ReadThemeParkIncScript( item, PlantCondition ),
+			ReadThemeParkIncScript( item, PlantDead ), infoDesk, photoBooth, gender );
 
 	/// <summary>
 	/// The object list as the price finders read it without a level: the objects with an economy record, from the catalogue (an attraction thing without a record, an obstacle or a tool entry, is the

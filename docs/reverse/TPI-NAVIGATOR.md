@@ -198,7 +198,8 @@ counts every simulation call of its native routes (`ParkCellMap.CountsSimulation
 
 `[EXT:tpi-stamp-counter-sim-only]` (user-approved 2026-11-25, decision N-5): the sprite placement `0x60AE00` also raises the counter once per person per rendered frame (the render pass
 `0x64E270` from the frame loops), which makes the original's stored stamps depend on the frame rate; OpenTPW counts only its simulation calls. The advisor's condition scan reaches the
-"is stranded" query `0x60BA30` (once per person examined, `0x722A90` → `0x5B7860`); that scan is not ported, so nothing raises the counter there (decision N-2). The staff's patrol
+"is stranded" query `0x60BA30` (once per guest or staff thing examined, `0x722A90` → `0x5B7860`) at every evaluation of the rows `0xE1` and `0x18E`, up to four in one update; P3 ports it
+(`ThemeParkIncStrandedScan`, docs/reverse/TPI-ADVISOR.md §10), so the counter is raised there while the scan runs, which only the hidden switch `--tpi-advisor-scan` does (N-2 revisited). The staff's patrol
 wander comes with NV4, so under the switch the counter counts none of its calls until then.
 
 Every comparison of stored stamps is between values of distinct calls (a block stamp against a walk's stamp in follow_path, a block stamp against a mark, a mark against the next

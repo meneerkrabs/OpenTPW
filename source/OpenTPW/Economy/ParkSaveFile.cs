@@ -1134,6 +1134,12 @@ public static class ParkSaveFile
 	/// </summary>
 	internal const string StaffHqMissing = "This Theme Park Inc park was saved before OpenTPW kept the staff HQ and the research lab and cannot be continued; start a new game from the Personnel File.";
 
+	/// <summary>The refusal of a Theme Park Inc park save that holds the condition scan's state (<see cref="ThemeParkIncAdvisorSnapshot.Scan"/>) in a park that runs without the scan.</summary>
+	internal const string AdvisorScanOn = "The save was made with Theme Park Inc's advisor condition scan on (--tpi-advisor-scan), which this park runs without.";
+
+	/// <summary>The refusal of a Theme Park Inc park save without the condition scan's state in a park that runs the scan.</summary>
+	internal const string AdvisorScanOff = "The save was made without Theme Park Inc's advisor condition scan, which this park runs (--tpi-advisor-scan).";
+
 	/// <summary>
 	/// The refusal of a Theme Park Inc park save from before the advisor queue (<see cref="Data.TpiAdvisor"/>): its forecasts had a queue and a play history of their own.
 	/// </summary>
@@ -1176,6 +1182,9 @@ public static class ParkSaveFile
 				throw new InvalidDataException( AdvisorMissing );
 			if ( !ThemeParkIncAdvisor.IsValid( data.TpiAdvisor, ThemeParkIncAdvisorTable.Shipped ) )
 				throw new InvalidDataException( "Park save has an invalid Theme Park Inc advisor." );
+			// the condition scan's state is written only by a park that runs the scan (the hidden switch --tpi-advisor-scan): a save from the other side of the switch is refused
+			if ( (data.TpiAdvisor.Scan != null) != ThemeParkIncAdvisor.ConditionScanRequested )
+				throw new InvalidDataException( data.TpiAdvisor.Scan != null ? AdvisorScanOn : AdvisorScanOff );
 			// a Theme Park Inc park save from before the staff HQ and the research lab were kept holds neither: the park would continue without the lab the prebuilt Science park brings (the whole
 			// catalogue on offer) and without the HQ's slots, so an obstacle mission could never be met; it is refused, as the saves from before the career, the controller and the challenges are.
 			// Every save since then holds the HQ with its staff (ThemeParkIncStaff.Capture), so the missing HQ marks the older save before any asset check

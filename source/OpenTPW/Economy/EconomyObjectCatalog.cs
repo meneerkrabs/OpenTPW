@@ -36,6 +36,7 @@ public sealed record UpgradeLevelInfo( int Level, long CostOfUpgrade, int CostOf
 /// <param name="RunsContinuously"><c>Info.RunsContinuously</c> (Theme Park Inc +0x6C, the thing flag +0x43 bit 1): the ride wears whether or not its script reports it running (<c>0x5E2604</c>).</param>
 /// <param name="BreakdownImminent">Theme Park Inc only: <c>RideBreakDown.Imminent</c> (+0x3C8): below this state of repair byte a mechanic's search takes the ride and requests its maintenance, and the wear posts the imminent advice; 0 without the key.</param>
 /// <param name="SkillSet">Theme Park Inc only: <c>SkillSet[n].Num</c> (type record +0x380 + 4 × n, n = 0..13): the staff trained in ability n + 1 a special ride's activation needs; null in Theme Park World and for a synthetic object.</param>
+/// <param name="IsPhotoBooth">Theme Park Inc only: <c>UsageInfo.IsPhotoBooth</c> (type record +0xCC): the type is a photo booth, the price finders' category 3 and not a shop of category 1.</param>
 /// <param name="BreakdownWarnPlayer">Theme Park Inc only: <c>RideBreakDown.WarnPlayer</c> (+0x3CC): below this state of repair byte the wear reports the ride worn (VAR_WORN); 0 without the key.</param>
 public sealed record EconomyObjectInfo(
 	int InfoId,
@@ -73,6 +74,7 @@ public sealed record EconomyObjectInfo(
 	bool HoldsLitter = false,
 	bool IsSpecial = false,
 	bool RunsContinuously = false,
+	bool IsPhotoBooth = false,
 	float BreakdownImminent = 0,
 	float BreakdownWarnPlayer = 0,
 	IReadOnlyList<int>? SkillSet = null )
@@ -204,6 +206,8 @@ public sealed class EconomyObjectCatalog : IEconomyObjectCatalog
 			// [BIN:TPI-EXE:0x5E26FB special ride] the wear tick and the breakdown request (0x5E493B) test the type word +0x5C with cmpl $1: only the value 1 is special (only Theme Park Inc's rides read it)
 			IsSpecial: settings.GetInt( "Info.IsSpecial", 0, optional: true ) == 1,
 			RunsContinuously: settings.GetInt( "Info.RunsContinuously", 0, optional: true ) != 0,
+			// [BIN:TPI-EXE:0x5B9C38 photo booth] the price finders test the type record's +0xCC (UsageInfo.IsPhotoBooth) for nonzero
+			IsPhotoBooth: settings.GetInt( "UsageInfo.IsPhotoBooth", 0, optional: true ) != 0,
 			// [BIN:TPI-EXE:0x9A2CC0 type record keys] the key table lays the record out four bytes a key (a count word after each array), which puts RideBreakDown.Imminent at +0x3C8 and
 			// RideBreakDown.WarnPlayer at +0x3CC (the AddOn keys that follow land at +0x3D0..+0x3D8, as their readers 0x4D63C0 and 0x594E19 take them); both are floats (key type 7)
 			BreakdownImminent: settings.Contains( "RideBreakDown.Imminent" ) ? (float)settings.GetDouble( "RideBreakDown.Imminent" ) : 0f,

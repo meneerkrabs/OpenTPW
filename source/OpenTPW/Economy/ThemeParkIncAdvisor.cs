@@ -22,16 +22,21 @@ public readonly record struct ThemeParkIncAdviceBroadcast( int Tag, ushort Locat
 /// <summary>
 /// The advisor's saved state (docs/reverse/TPI-ADVISOR.md §6): the eight slots in queue order, the stored tutorial record, the playback window, the inputs and the advisor clock; since the
 /// presentation (P2) also the AdvisorOn option and the presentation random stream's state, which a save from before it lacks. The speech itself is not saved: a load starts it silent
-/// (<see cref="ThemeParkIncAdvisorPresentation.Reset"/>).
+/// (<see cref="ThemeParkIncAdvisorPresentation.Reset"/>). Since the condition scan (P3) a park that runs it also keeps the scan's cursor and gate timers (<see cref="Scan"/>), and any park the tool
+/// mode and the advisor thing's panel flag when they are not the default (inputs the scan reads); a park without the scan writes none of the three, so its save keeps its bytes.
 /// </summary>
 public sealed record ThemeParkIncAdvisorSnapshot( ThemeParkIncAdviceRecord[] Slots, ThemeParkIncAdviceRecord StoredTutorial, uint LastStart, uint LastWindow, int Playing, bool SkipPlayback,
 	bool FromHelpButton, bool DelayedFromPanel, uint DelayStart, int DelayedMessage, bool TutorialOn, bool AdvisorPanelUp, long ClockMicroseconds, bool AdvisorOn = true,
-	[property: System.Text.Json.Serialization.JsonIgnore( Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull )] uint? PresentationRandom = null );
+	[property: System.Text.Json.Serialization.JsonIgnore( Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull )] uint? PresentationRandom = null,
+	[property: System.Text.Json.Serialization.JsonIgnore( Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull )] ThemeParkIncAdvisorScanSnapshot? Scan = null,
+	[property: System.Text.Json.Serialization.JsonIgnore( Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault )] int ToolMode = 0,
+	[property: System.Text.Json.Serialization.JsonIgnore( Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault )] bool PanelUpFlag = false );
 
 /// <summary>
 /// Theme Park Inc's advisor thing (model 11, built by the new-world init at <c>0x64836F</c>): the queue of eight advice records, the acceptance of a new record, the replacement on a full
 /// queue, the cancel, and the update that plays the best record when the last one's window has passed. Its play history is the player's (<see cref="ThemeParkIncCareer"/>'s
-/// <c>mHistory</c>), so it carries over from park to park as the original's does. The condition scan (<c>0x71C0B0</c>) is not ported yet: <see cref="ConditionScan"/> is off.
+/// <c>mHistory</c>), so it carries over from park to park as the original's does. The condition scan (<c>0x71C0B0</c>, P3) runs only behind the hidden switch <c>--tpi-advisor-scan</c>
+/// (<see cref="ConditionScan"/>, D-6).
 /// </summary>
 public sealed class ThemeParkIncAdvisor
 {
@@ -50,8 +55,11 @@ public sealed class ThemeParkIncAdvisor
 
 	/// <param name="speech">The speech data the presentation reads; none: no voice, no LIP and no clips.</param>
 	/// <param name="presentationSeed">The presentation stream's seed (D-4: from the session seed).</param>
-	internal ThemeParkIncAdvisor( ThemeParkIncAdvisorSettings settings, ThemeParkIncAdvisorTable table, IThemeParkIncAdvisorSpeechData? speech = null, uint presentationSeed = 1 )
+	/// <param name="conditionScan">Whether the advisor runs the condition scan (<see cref="ConditionScan"/>).</param>
+	internal ThemeParkIncAdvisor( ThemeParkIncAdvisorSettings settings, ThemeParkIncAdvisorTable table, IThemeParkIncAdvisorSpeechData? speech = null, uint presentationSeed = 1,
+		bool conditionScan = false )
 	{
+		ConditionScan = conditionScan;
 		this.settings = settings;
 		this.table = table;
 		this.presentationSeed = presentationSeed;
@@ -118,11 +126,35 @@ public sealed class ThemeParkIncAdvisor
 	public int HelpResponse { get; private set; } = NoResponse;
 
 	/// <summary>
-	/// The condition scan's switch (D-6): off until every row that can win is ported (P3). While it is off the update's intake (<c>0x718227</c>) takes nothing.
+	/// The condition scan's switch (D-6), off unless the hidden switch <c>--tpi-advisor-scan</c> is given (<see cref="ConditionScanRequested"/>, read when the advisor is built). While it is off the
+	/// update's intake (<c>0x718227</c>) takes nothing.
 	/// </summary>
-	// [EXT:tpi-capability-gates] the scan 0x71C0B0 evaluates one condition row per world tick and draws from the world generator for the pricing rows; the rows' callbacks are not ported, and a
-	// partial scan would change which row wins and with it the draws, so the intake stays off
-	public static bool ConditionScan => false;
+	// [EXT:tpi-capability-gates] the scan 0x71C0B0 evaluates one condition row per world tick, draws from the world generator for the pricing rows and raises the stamp counter for the ride-exit rows;
+	// P3 ports its core and those rows (docs/reverse/TPI-ADVISOR.md §10), but the staff, research, rides, opening, tutorial, camera, guest and analyser rows are not ported, and a partial scan changes
+	// which row wins and with it the draws, so the switch stays off by default; with it on, a row whose callback is not ported scores 0
+	public bool ConditionScan { get; }
+
+	/// <summary>The hidden switch <c>--tpi-advisor-scan</c> (the client sets it at start-up), read by each advisor built after it.</summary>
+	public static bool ConditionScanRequested { get; set; }
+
+	/// <summary><c>0xC65220+0</c>: the scan's round-robin cursor over the descriptor rows, a static of the executable (D-5).</summary>
+	public int ScanCursor { get; private set; }
+
+	private readonly uint[] gateTimers = new uint[ThemeParkIncAdvisorGates.Count];
+
+	/// <summary><c>0xBF8CEC + 8·g</c>: the six gate timers, the world word at the last playback of a message of the gate.</summary>
+	public IReadOnlyList<uint> GateTimers => gateTimers;
+
+	/// <summary>The tool mode (<c>0xB20024</c>), a player input the tool-mode filter reads (D-2); 0, no tool, by default (the text HUD has no tool modes, [EXT:tpi-text-hud]).</summary>
+	public int ToolMode { get; set; }
+
+	/// <summary>The advisor thing's <c>mPanelUpFlg</c> (<c>+0xDC</c>), a player input (D-2): while it is set the scan divides the score of a row outside group 1 by three. Clear by default.</summary>
+	// [BIN:TPI-EXE:0x501D05 panel flag] the advisor panel's UI sets +0xDC; 0x508069 and 0x50A577 clear it; the text HUD has no advisor panel, so nothing sets it yet
+	public bool PanelUpFlag { get; set; }
+
+	/// <summary><c>0xC65224</c>/<c>0xC65228</c>: the locate word and dword the last score callback left in the scorer (cleared by the playback's score <c>0x71B870</c> before its callback).</summary>
+	private ushort scorerLocate;
+	private int scorerLocateData;
 
 	/// <summary>The advisor clock in microseconds: the real time of the world ticks so far (<see cref="AdvanceClock"/>).</summary>
 	public long ClockMicroseconds { get; private set; }
@@ -194,6 +226,12 @@ public sealed class ThemeParkIncAdvisor
 	{
 		if ( table.Find( message ) is not { } row || !Admits( row.Class, context ) )
 			return -1;
+		return RowScore( row, career );
+	}
+
+	/// <summary>The callback of <paramref name="row"/> with <c>this</c> = the scorer (a constant, a scorer word, or a ported callback).</summary>
+	private int RowScore( ThemeParkIncAdvisorDescriptor row, ThemeParkIncCareer? career )
+	{
 		if ( row.ConstantScore is { } constant )
 			return constant;
 		// [BIN:TPI-EXE:0x71FE90 field score] 194 callbacks return one word of the scorer (mov eax, [ecx + offset]; ret), an Advisor.sam key: HelpMessage.Score (+0x49C) for the window help
@@ -203,9 +241,28 @@ public sealed class ThemeParkIncAdvisor
 	}
 
 	/// <summary>
+	/// The score of <paramref name="message"/> as the playback asks it (<c>0x71B870</c>): the scorer's locate words are cleared first, and what the callback leaves in them is returned with the score.
+	/// </summary>
+	// [BIN:TPI-EXE:0x71B870 locate score] the first row of the message (none, or 0x285: -1 and the outputs untouched); +4 (word) and +8 (dword) of the scorer = 0; the class check 0x71BDC0 false gives -1;
+	// else the callback; then +4 and +8 go to the two outputs
+	internal int LocateScore( int message, ThemeParkIncAdviceContext context, ThemeParkIncCareer? career, out ushort locate, out int locateData )
+	{
+		(locate, locateData) = (0, 0);
+		if ( table.Find( message ) is not { } row )
+			return -1;
+		(scorerLocate, scorerLocateData) = (0, 0);
+		var score = Admits( row.Class, context ) ? RowScore( row, career ) : -1;
+		(locate, locateData) = (scorerLocate, scorerLocateData);
+		return score;
+	}
+
+	/// <summary>
 	/// The park state the ported score callbacks read besides the scorer and the history (<see cref="IThemeParkIncAdviceWorld"/>); the economy sets it. Null: a callback that reads it throws.
 	/// </summary>
 	internal IThemeParkIncAdviceWorld? World { get; set; }
+
+	/// <summary>The park state the scan's P3 callbacks read (<see cref="IThemeParkIncConditionWorld"/>); the economy sets it. Null: such a callback throws.</summary>
+	internal IThemeParkIncConditionWorld? Conditions { get; set; }
 
 	// the callbacks that read state besides the scorer; a callback that reads game state is the condition scan's (P3) or a later sender's, which nothing posts yet
 	private int Callback( ThemeParkIncAdvisorDescriptor row, ThemeParkIncCareer? career )
@@ -228,9 +285,28 @@ public sealed class ThemeParkIncAdvisor
 			// [BIN:TPI-EXE:0x726F50 0x1E3 score] (thunk 0x406195) the same with the history byte of 0x1E3
 			case 0x406195:
 				return Played( 0x1E3 ) ? 0 : RequirementsMet() ? unchecked( settings.Word( RequirementsScoreOffset ) << 1 ) : 0;
+			// [BIN:TPI-EXE:0x7264D0 0x18E score] the advisor thing's history of 0x18E (0x71B4F0) +0x10, the plays, above 1 (signed jle) gives 0; else 0x722A90 on the scorer, shifted left by one
+			case ThemeParkIncConditions.RideExitBlockedFirstPlays:
+				if ( (career ?? throw new InvalidOperationException( $"Theme Park Inc advisor message {row.Message:X}: its score reads the career's history." )).AdviceHistory( 0x18E ).Plays > 1 )
+					return 0;
+				return unchecked( ThemeParkIncConditions.RideExitScore( RequireConditions(), settings, ref scorerLocate, ref scorerLocateData ) << 1 );
+			case ThemeParkIncConditions.RideExitBlocked:
+				return ThemeParkIncConditions.RideExitScore( RequireConditions(), settings, ref scorerLocate, ref scorerLocateData );
+			case ThemeParkIncConditions.WealthHigh or ThemeParkIncConditions.WealthHighRepayLoan or ThemeParkIncConditions.TakeLoan or ThemeParkIncConditions.InTheRedSixMonths
+				or ThemeParkIncConditions.InTheRedThreeMonths or ThemeParkIncConditions.InTheRedMonthLeft:
+				return ThemeParkIncConditions.MoneyScore( row.Callback, RequireConditions(), settings, ToolMode );
 			default:
+				if ( ThemeParkIncConditions.Pricing.TryGetValue( row.Callback, out var pricing ) )
+					return ThemeParkIncConditions.PricingScore( pricing, RequireConditions(), settings, ToolMode, ref scorerLocate, ref scorerLocateData );
+				// [EXT:tpi-capability-gates] with the hidden scan switch on, a scanned message whose callback is not ported scores 0, at the scan and at its later scores (D-6: the switch stays off until
+				// every row that can win is ported or proven to score 0); without it nothing posts such a message, and a save that holds one is refused (IsValid)
+				if ( ConditionScan && (row.Scan || table.Descriptors.Any( scan => scan.Scan && scan.Message == row.Message )) )
+					return 0;
 				throw new NotSupportedException( $"Theme Park Inc advisor message {row.Message:X}: its score callback {row.Callback:X} is not ported." );
 		}
+
+		IThemeParkIncConditionWorld RequireConditions() =>
+			Conditions ?? throw new InvalidOperationException( $"Theme Park Inc advisor message {row.Message:X}: its score reads the park (the condition world)." );
 
 		bool Played( int message ) => (career ?? throw new InvalidOperationException( $"Theme Park Inc advisor message {row.Message:X}: its score reads the career's history." ) )
 			.AdviceHistory( message ).Played;
@@ -243,7 +319,8 @@ public sealed class ThemeParkIncAdvisor
 	public const int RequirementsScoreOffset = 0x7B8;
 
 	/// <summary>Whether OpenTPW runs the score callback of <paramref name="row"/>: a constant, a scorer word or one of the ported callbacks.</summary>
-	public static bool Scores( ThemeParkIncAdvisorDescriptor row ) => row.ConstantScore != null || row.Field != null || row.Callback is 0x404BD3 or 0x407CB6 or 0x40C7F7 or 0x40CA77 or 0x406195;
+	public static bool Scores( ThemeParkIncAdvisorDescriptor row ) => row.ConstantScore != null || row.Field != null || row.Callback is 0x404BD3 or 0x407CB6 or 0x40C7F7 or 0x40CA77 or 0x406195
+		|| ThemeParkIncConditions.Ported( row.Callback );
 
 	/// <summary>Whether the context admits a descriptor class (<c>0x71BDC0</c>).</summary>
 	// [BIN:TPI-EXE:0x71BDC0 class check] mode word 3 admits class 3 only; else the game object's +0x2E class 5, its +0x2F class 7; else a playing cutscene admits class 6, 5 or 4 by its mode
@@ -506,7 +583,7 @@ public sealed class ThemeParkIncAdvisor
 			}
 		}
 		else if ( context.AnimationThing == 0 && !context.ObjectFlag2F && ConditionScan )
-			throw new NotSupportedException( "The Theme Park Inc condition scan is not ported." );
+			Intake( turn, career, context );
 		if ( now < unchecked( LastStart + LastWindow ) )
 			return;
 		if ( SkipPlayback )
@@ -521,12 +598,85 @@ public sealed class ThemeParkIncAdvisor
 		var row = table.Find( message )!.Value;
 		var history = career.AdviceHistory( message );
 		var variant = slots[index].Variant >= 0 ? slots[index].Variant : NextVariant( row, history, message );
-		if ( (slots[index].ExplicitScore ? PlayExplicit( index, variant, speech ) : PlayDefault( index, variant, context, career, speech )) is not { } duration )
+		if ( (slots[index].ExplicitScore ? PlayExplicit( index, variant, speech ) : PlayDefault( index, variant, context, career, speech, turn )) is not { } duration )
 			return;
 		LastStart = now;
 		LastWindow = unchecked( duration + AfterSpeech );
 		career.SetAdviceHistory( message, history with { WorldTime = unchecked( (uint)turn ), Variant = variant, Played = true, Plays = unchecked( history.Plays + 1 ) } );
 		Playing = message;
+	}
+
+	/// <summary>
+	/// The update's intake (<c>0x718227</c>): the scan's best message (<see cref="Scan"/>) is scored again and, above <c>MinScoreForConsideration</c>, posted with its descriptor's score, which scores
+	/// it a third time.
+	/// </summary>
+	// [BIN:TPI-EXE:0x718227 intake] 0x71C0B0(1) (0x718278); 0x71B7E0 of its result (0x7182B0, -1 for 0x285) above [0xC65240] (signed jle) builds the record 0x71A930(message, locate 0, 0, variant -1,
+	// bypass 0, score -1), whose descriptor score (0x71A98C) runs the callback again, and offers it to 0x718820; the playback follows in the same update (0x71830E)
+	private void Intake( long turn, ThemeParkIncCareer career, ThemeParkIncAdviceContext context )
+	{
+		var message = Scan( turn, career, context, 1 );
+		if ( Score( message, context, career ) > settings.MinimumScore )
+			Post( message, career, turn, context );
+	}
+
+	/// <summary>
+	/// The condition scan (<c>0x71C0B0</c>): from the cursor it evaluates <paramref name="count"/> scan rows (kind 0), skipping the posted ones (kind 1) without counting them and wrapping at the end of
+	/// the table, and returns the message of the best accepted positive score, or the no-message id.
+	/// </summary>
+	// [BIN:TPI-EXE:0x71C0B0 condition scan] count <= 0 returns 0x285 at once; per row: the cursor at or past the row count [0x9E7198] or on a kind-2 row wraps to 0; a row whose kind is not 0 is passed
+	// (cursor + 1, not counted); a kind-0 row scores -1 when the class check 0x71BDC0 refuses it or the gate check 0x73D310 skips it, else its callback (this = scorer + row +0x14, 0 everywhere); a
+	// score from the callback is divided by three (imul 0x55555556, toward zero) when the first row of the message (0x71B770) is not group 1 and the advisor thing's +0xDC is set; a score above the
+	// best so far (from 0, signed) is kept when the acceptance 0x718B40(message, 0) passes; the row is counted and the cursor moves on; the best message is returned
+	/// <param name="score">A test's stand-in for the rows' callbacks; null runs them.</param>
+	/// <param name="accepts">A test's stand-in for the acceptance (<see cref="Accepts"/>); null runs it.</param>
+	internal int Scan( long turn, ThemeParkIncCareer career, ThemeParkIncAdviceContext context, int count, Func<ThemeParkIncAdvisorDescriptor, int>? score = null,
+		Func<int, bool>? accepts = null )
+	{
+		var best = ThemeParkIncAdvisorTable.NoMessage;
+		var bestScore = 0;
+		if ( count <= 0 )
+			return best;
+		var rows = table.Descriptors;
+		if ( rows.Count == 0 )
+			return best;
+		for ( var evaluated = 0; evaluated < count; )
+		{
+			if ( ScanCursor >= rows.Count || ScanCursor < 0 )
+				ScanCursor = 0;
+			var row = rows[ScanCursor];
+			if ( row.Scan )
+			{
+				int value;
+				// the class check 0x71BDC0 takes the message and reads its first row's class (a duplicate row has its first row's class anyway)
+				if ( !Admits( table.Find( row.Message )?.Class ?? -1, context ) || ThemeParkIncAdvisorGates.Skips( ThemeParkIncAdvisorGates.GateOf( row.Message ), FirstHourCounter, unchecked( (uint)turn ),
+					GateTimer( row.Message ), settings ) )
+					value = -1;
+				else
+				{
+					value = score?.Invoke( row ) ?? RowScore( row, career );
+					if ( table.Find( row.Message )?.Group != TutorialGroup && PanelUpFlag )
+						value /= 3;
+				}
+				if ( value > bestScore && (accepts?.Invoke( row.Message ) ?? Accepts( row.Message, false, career, turn )) )
+					(bestScore, best) = (value, row.Message);
+				evaluated++;
+			}
+			ScanCursor++;
+		}
+		return best;
+	}
+
+	/// <summary>The first-hour counter the gates read (<see cref="IThemeParkIncConditionWorld.FirstHourCounter"/>), 0 without a park.</summary>
+	private uint FirstHourCounter => Conditions?.FirstHourCounter ?? 0;
+
+	private uint GateTimer( int message ) => ThemeParkIncAdvisorGates.GateOf( message ) is var gate and >= 0 ? gateTimers[gate] : 0;
+
+	/// <summary>The playback's reset of the message's gate timer to the world word (<c>0x73D3F0</c>).</summary>
+	// [BIN:TPI-EXE:0x73D3F0 gate reset] the first row of the message (0x71B770, none: nothing); its gate +0x34 of -1 resets nothing; else the timer 0xBF8CEC + 8g = the world word (0x448DA0: +0x1EAB40)
+	private void ResetGate( int message, long turn )
+	{
+		if ( table.Find( message ) != null && ThemeParkIncAdvisorGates.GateOf( message ) is var gate and >= 0 )
+			gateTimers[gate] = unchecked( (uint)turn );
 	}
 
 	// [BIN:TPI-EXE:0x7183B1 variant rule] a slot without a variant (+8 < 0) asks the rule (0x71BC20) with the history's last variant: 0 the next until the last, then the message id; 1 the next,
@@ -553,15 +703,19 @@ public sealed class ThemeParkIncAdvisor
 	}
 
 	// [BIN:TPI-EXE:0x71A9F0 default-score playback] the slot is consumed (+0x14 = 0), the descriptor scores again (0x71B870, which also writes the locate words) and a score below the minimum
-	// fails; nonzero locate words replace the record's; the response is the base plus a variant below the count, else the base; 0x3F6 fails with no duration; the help button's message records
-	// its response (0x9DDBE8) else 0x3F6 is stored; the speech (0x716230) gives the duration; the group gate timer is reset (0x73D3F0, P3); a tag that is not 0x97 is broadcast (kind 0x18).
-	// The locate words the second score writes (0x71AA9E-0x71AAB3) are not modelled: the constant callbacks posted so far write none, and the callbacks that do come with P3 and P4
-	private uint? PlayDefault( int index, int variant, ThemeParkIncAdviceContext context, ThemeParkIncCareer career, Func<int, uint> speech )
+	// fails; nonzero locate words replace the record's (0x71AA9E-0x71AAB3); the response is the base plus a variant below the count, else the base; 0x3F6 fails with no duration; the help button's
+	// message records its response (0x9DDBE8) else 0x3F6 is stored; the speech (0x716230) gives the duration; the group gate timer is reset (0x73D3F0 at 0x71ABBB, whatever the duration); a tag that
+	// is not 0x97 is broadcast (kind 0x18)
+	private uint? PlayDefault( int index, int variant, ThemeParkIncAdviceContext context, ThemeParkIncCareer career, Func<int, uint> speech, long turn )
 	{
 		var slot = slots[index];
 		slots[index] = slot with { Valid = false };
-		if ( Score( slot.Message, context, career ) < settings.MinimumScore )
+		if ( LocateScore( slot.Message, context, career, out var locate, out var locateData ) < settings.MinimumScore )
 			return null;
+		if ( locate != 0 )
+			slot = slot with { Locate = locate };
+		if ( locateData != 0 )
+			slot = slot with { LocateData = locateData };
 		var response = ResponseOf( slot.Message, variant );
 		if ( response == NoResponse )
 			return null;
@@ -571,6 +725,7 @@ public sealed class ThemeParkIncAdvisor
 			HelpResponse = NoResponse;
 		Played( new ThemeParkIncAdvicePlay( slot.Message, response, slot.Locate, slot.LocateData ) );
 		var duration = speech( response );
+		ResetGate( slot.Message, turn );
 		// [BIN:TPI-EXE:0x71ABC9 caption broadcast] after the speech and the gate timer, a tag (0x716D10: the response's +0x1C, 0x97 for none) that is not 0x97 goes out as kind 0x18 with the
 		// record's locate word and dword (0x435D30); the tag system receives it at once (0x436DD0 -> 0x637970 -> 0x635D80)
 		if ( ThemeParkIncAdviceResponse.For( response ) is { Tag: not ThemeParkIncAdviceResponse.NoTag } row )
@@ -603,7 +758,8 @@ public sealed class ThemeParkIncAdvisor
 	}
 
 	public ThemeParkIncAdvisorSnapshot Capture() => new( (ThemeParkIncAdviceRecord[])slots.Clone(), StoredTutorial, LastStart, LastWindow, Playing, SkipPlayback, FromHelpButton,
-		DelayedFromPanel, DelayStart, DelayedMessage, TutorialOn, AdvisorPanelUp, ClockMicroseconds, AdvisorOn, presentation.RandomState );
+		DelayedFromPanel, DelayStart, DelayedMessage, TutorialOn, AdvisorPanelUp, ClockMicroseconds, AdvisorOn, presentation.RandomState,
+		ConditionScan ? new ThemeParkIncAdvisorScanSnapshot( ScanCursor, (uint[])gateTimers.Clone() ) : null, ToolMode, PanelUpFlag );
 
 	/// <summary>
 	/// Whether a snapshot can come from this model: eight slots whose valid records name a message of the table, and every record that takes its descriptor's score (and a delayed message,
@@ -613,12 +769,18 @@ public sealed class ThemeParkIncAdvisor
 		state is { Slots.Length: Slots, ClockMicroseconds: >= 0 }
 		&& state.Slots.Append( state.StoredTutorial ).All( slot => !slot.Valid || table.Find( slot.Message ) is { } row && (slot.ExplicitScore || Scores( row )) )
 		&& (state.Playing == ThemeParkIncAdvisorTable.NoMessage || table.Find( state.Playing ) != null)
-		&& (!state.DelayedFromPanel || table.Find( state.DelayedMessage ) is { } delayed && Scores( delayed ));
+		&& (!state.DelayedFromPanel || table.Find( state.DelayedMessage ) is { } delayed && Scores( delayed ))
+		&& (state.Scan is null || state.Scan is { Cursor: >= 0, GateTimers.Length: ThemeParkIncAdvisorGates.Count } scan && scan.Cursor <= table.Descriptors.Count);
 
 	public void Restore( ThemeParkIncAdvisorSnapshot state )
 	{
 		if ( !IsValid( state, table ) )
 			throw new InvalidDataException( "Invalid Theme Park Inc advisor snapshot." );
+		// a save from a park with the condition scan holds its state, one without holds none: the switch must agree (ParkSaveFile refuses the mismatch before the restore)
+		if ( (state.Scan != null) != ConditionScan )
+			throw new InvalidDataException( state.Scan != null
+				? "The save was made with Theme Park Inc's advisor condition scan on (--tpi-advisor-scan), which this park runs without."
+				: "The save was made without Theme Park Inc's advisor condition scan, which this park runs (--tpi-advisor-scan)." );
 		state.Slots.CopyTo( slots, 0 );
 		(StoredTutorial, LastStart, LastWindow, Playing, SkipPlayback, FromHelpButton) =
 			(state.StoredTutorial, state.LastStart, state.LastWindow, state.Playing, state.SkipPlayback, state.FromHelpButton);
@@ -626,6 +788,11 @@ public sealed class ThemeParkIncAdvisor
 			(state.DelayedFromPanel, state.DelayStart, state.DelayedMessage, state.TutorialOn, state.AdvisorPanelUp, state.ClockMicroseconds);
 		PreviousClockMicroseconds = ClockMicroseconds;
 		AdvisorOn = state.AdvisorOn;
+		(ToolMode, PanelUpFlag) = (state.ToolMode, state.PanelUpFlag);
+		// the scan's cursor and gate timers are statics of the executable: a continuation keeps them, and an import of a native save, which has none, starts them at 0 (D-5)
+		ScanCursor = state.Scan?.Cursor ?? 0;
+		Array.Clear( gateTimers );
+		state.Scan?.GateTimers.CopyTo( gateTimers, 0 );
 		// [BIN:TPI-EXE:0x6A36DE load init] a load runs the advisor init 0x715850 before the park file: the speech starts silent. The presentation stream continues from its saved state; a save from
 		// before the presentation (P1, which drew nothing) has none and starts it fresh from the session seed
 		presentation.Reset( state.PresentationRandom ?? presentationSeed );

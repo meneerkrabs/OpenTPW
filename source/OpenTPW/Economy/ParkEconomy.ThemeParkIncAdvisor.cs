@@ -54,8 +54,11 @@ public sealed partial class ParkEconomy
 	private void CreateThemeParkIncAdvisor( ulong seed )
 	{
 		if ( Rules.ThemeParkInc )
+		{
 			TpiAdvisor = new ThemeParkIncAdvisor( ThemeParkIncAdvisorSettings.Load(), ThemeParkIncAdvisorTable.Shipped, new ThemeParkIncAdvisorSpeech( Settings.Theme ),
-				PresentationSeed( seed ) ) { World = new ThemeParkIncAdviceWorld( this ) };
+				PresentationSeed( seed ), ThemeParkIncAdvisor.ConditionScanRequested ) { World = new ThemeParkIncAdviceWorld( this ) };
+			AttachThemeParkIncConditions();
+		}
 	}
 
 	/// <summary>

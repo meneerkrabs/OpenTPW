@@ -242,7 +242,8 @@ public sealed partial class ParkCellMap
 	// 0x60B8F4, the stranded mark 0x60B9B7, the walk set-up's success 0x63E79B, the cell edits 0x67CC50 / 0x67CE47 / 0x682FB3, the sprite placement 0x60AFFD and the stranded query 0x60BA3E
 	// [EXT:tpi-stamp-counter-sim-only] (user-approved 2026-11-25, decision N-5) the sprite placement 0x60AE00 also raises the counter once per person per rendered frame (the render pass 0x64E270 from
 	// the frame loops 0x6A52DE / 0x6A5CD1), which makes the original's stored stamps depend on the frame rate; only its simulation calls (the guest constructor 0x60CAC9, the mode setter 0x61A70B)
-	// count here. The advisor's condition scan (0x722A90 -> 0x5B7860 -> 0x60BA30, once per person examined) is not ported, so nothing raises the counter there (decision N-2)
+	// count here. The advisor's condition scan raises it once per guest or staff thing it examines (0x722A90 -> 0x5B7860 -> 0x60BA30, Level.ThemeParkIncStrandedRideExit) at every evaluation of
+	// the ride-exit rows 0xE1 and 0x18E (the scan, the intake's second score, the record's and the playback's), only while the scan runs (the hidden switch --tpi-advisor-scan; N-2 revisited by P3)
 	public bool CountsSimulationCalls => countsSimulationCalls ?? EdgeRules == WalkEdgeRules.ThemeParkInc;
 	private bool? countsSimulationCalls;
 

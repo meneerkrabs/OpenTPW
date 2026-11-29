@@ -237,7 +237,7 @@ public sealed partial class OriginalEconomyImport
 		evidence.Add( $"Challenge slots adopted from the save: its {records.Challenges.Count} slots differ from the level's {level.Count} challenges Challenges[{string.Join( ", ", level )}], so the park plays the saved definitions (keys {string.Join( ", ", settings.ChallengesInThisLevel )})." );
 	}
 
-	private static void ImportBank( ParkEconomy economy, SaveBank bank, List<string> evidence )
+	internal static void ImportBank( ParkEconomy economy, SaveBank bank, List<string> evidence )
 	{
 		var account = bank.Account;
 		var bought = new List<LoanAccount>();

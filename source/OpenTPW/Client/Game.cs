@@ -386,6 +386,15 @@ internal static class Game
 		GuestSimulation.ThemeParkIncNativeGuestsRequested = args.Contains( "--tpi-native-guests" );
 		// the hidden switch of Theme Park Inc's own navigator rules (docs/reverse/TPI-NAVIGATOR.md): off by default until the navigator port is complete
 		GuestSimulation.ThemeParkIncNativeWalkRequested = args.Contains( "--tpi-native-walk" );
+		// the developer path of the native park loader (docs/reverse/TPI-PARK-WRITER.md, "N2"): the Science park from a native park file, in a silent, offscreen run only
+		if ( GetOption( args, "--load-native-tpi-park", "a native Theme Park Inc park file (.TPWS)" ) is { } nativePark )
+		{
+			if ( !GameEditions.IsThemeParkInc )
+				throw new ArgumentException( "--load-native-tpi-park loads a Theme Park Inc park: start it with Theme Park Inc data and --load-original-level science." );
+			if ( Environment.GetEnvironmentVariable( "OPENTPW_SILENT" ) != "1" || Environment.GetEnvironmentVariable( "OPENTPW_OFFSCREEN" ) != "1" )
+				throw new ArgumentException( "--load-native-tpi-park is a developer smoke: run it with OPENTPW_SILENT=1 and OPENTPW_OFFSCREEN=1." );
+			ThemeParkIncNativeParkFile.RequestedPath = Path.GetFullPath( nativePark );
+		}
 		var tpiRestartPhase = GetOption( args, "--debug-tpi-restart-smoke", "'capture' or 'restore'" );
 		if ( sliceSmoke && !GameEditions.IsThemeParkInc )
 			throw new ArgumentException( "--tpi-smoke-test drives the experimental Theme Park Inc slice: start it with --load-original-level and Theme Park Inc data (docs/THEME-PARK-INC.md)." );

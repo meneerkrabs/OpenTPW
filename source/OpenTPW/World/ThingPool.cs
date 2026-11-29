@@ -51,29 +51,50 @@ public sealed record ThingPoolSnapshot
 // [BIN:TPW-EXE:0x00518D43 free list rebuild] a load keeps the saved things in their slots and rebuilds the free list from the unused slots in ascending order (0x518D50..0x518D7A)
 public sealed class ThingPool
 {
-	/// <summary>The number of slots, so the highest id (0x27FF).</summary>
+	/// <summary>The number of slots of Theme Park World's pool, so its highest id (0x27FF).</summary>
 	public const int Capacity = 10239;
 
-	private readonly SaveThingModel[] model = new SaveThingModel[Capacity + 1];
-	private readonly bool[] used = new bool[Capacity + 1];
+	/// <summary>The number of slots of Theme Park Inc's pool, so its highest id (0x2809): ten more than Theme Park World's.</summary>
+	// [BIN:TPI-EXE:0x648DF0 pool init] the slot table runs from 0xAA18C4 (id 1) in steps of 0x14 to the last slot at 0xAD3964, whose id word 0xAD3968 is set to 0x2809 = 10249 and whose free link
+	// 0xAD3974 is cleared; the free list's head 0xAD39A4 is slot 1 and the used list's head 0xAA116C is cleared. The World loader's free-list rebuild after ENOD walks the same range (0x64D766..0x64D790)
+	public const int ThemeParkIncCapacity = 10249;
+
+	private readonly SaveThingModel[] model = new SaveThingModel[ThemeParkIncCapacity + 1];
+	private readonly bool[] used = new bool[ThemeParkIncCapacity + 1];
 	// the used list: newest = head; older[id] is the thing allocated before it, newer[id] the one after it (0: none)
-	private readonly int[] older = new int[Capacity + 1];
-	private readonly int[] newer = new int[Capacity + 1];
-	private readonly int[] nextFree = new int[Capacity + 1];
-	private readonly bool[] queued = new bool[Capacity + 1];
-	private readonly bool[] held = new bool[Capacity + 1];
+	private readonly int[] older = new int[ThemeParkIncCapacity + 1];
+	private readonly int[] newer = new int[ThemeParkIncCapacity + 1];
+	private readonly int[] nextFree = new int[ThemeParkIncCapacity + 1];
+	private readonly bool[] queued = new bool[ThemeParkIncCapacity + 1];
+	private readonly bool[] held = new bool[ThemeParkIncCapacity + 1];
 	private readonly List<int> destroyQueue = new();
 	private int freeHead;
 	private int usedHead;
 	private int usedCount;
+	private readonly bool themeParkInc;
 
 	public ThingPool() => ResetFreeList();
 
 	/// <summary>
-	/// Whether the pool is a Theme Park Inc park's, whose thing kinds reach the gardener's 0x14 (<see cref="SaveThingModel.Gardener"/>); Theme Park World's kinds stop at 19, so its pool refuses
-	/// model 20.
+	/// Whether the pool is a Theme Park Inc park's: its thing kinds reach the gardener's 0x14 (<see cref="SaveThingModel.Gardener"/>) and the classes 21 to 23 of the World loader
+	/// (<see cref="SaveThingModel.ThemeParkIncObjh"/>, <see cref="SaveThingModel.ThemeParkIncCuts"/>, <see cref="SaveThingModel.ThemeParkIncTrnr"/>), and it has
+	/// <see cref="ThemeParkIncCapacity"/> slots. Theme Park World's kinds stop at 19 and its pool has <see cref="Capacity"/>. Set on an empty pool only (an initializer).
 	/// </summary>
-	public bool ThemeParkInc { get; init; }
+	public bool ThemeParkInc
+	{
+		get => themeParkInc;
+		init
+		{
+			themeParkInc = value;
+			ResetFreeList();
+		}
+	}
+
+	/// <summary>The number of slots of this pool, so its highest id: <see cref="ThemeParkIncCapacity"/> for a Theme Park Inc park, else <see cref="Capacity"/>.</summary>
+	public int Slots => themeParkInc ? ThemeParkIncCapacity : Capacity;
+
+	/// <summary>The number of slots of a pool of the given edition.</summary>
+	public static int SlotsOf( bool themeParkInc ) => themeParkInc ? ThemeParkIncCapacity : Capacity;
 
 	/// <summary>The number of used slots.</summary>
 	public int Count => usedCount;
@@ -90,19 +111,19 @@ public sealed class ThingPool
 	/// <summary>The head of the used list: the thing allocated last, 0 when none.</summary>
 	public int Newest => usedHead;
 
-	public bool IsUsed( int id ) => id is >= 1 and <= Capacity && used[id];
+	public bool IsUsed( int id ) => id >= 1 && id <= Slots && used[id];
 
 	/// <summary>Whether a used slot's destruction has been asked for and waits for the turn's end: the park turn's thing sweep skips it (0x516380 tests the thing's destroyed byte +3).</summary>
 	// [BIN:TPW-EXE:0x0050B780 destroy request] the request sets the thing's byte +3 to 1 (0x0050B8E9), queues the id (0x0050B8FD), then sets its type byte to 2 (0x0050B906) before returning; the thing sweep dispatches only things whose byte +3 is 0 (0x005163F0..0x005163F7), so a thing asked to go earlier in the turn is not updated again
-	public bool IsQueued( int id ) => id is >= 1 and <= Capacity && used[id] && queued[id];
+	public bool IsQueued( int id ) => id >= 1 && id <= Slots && used[id] && queued[id];
 
 	/// <summary>Whether a used slot holds a placeholder (<see cref="Hold"/>).</summary>
-	public bool IsHeld( int id ) => id is >= 1 and <= Capacity && held[id];
+	public bool IsHeld( int id ) => id >= 1 && id <= Slots && held[id];
 
 	/// <summary>The placeholder slots in ascending order.</summary>
 	public IEnumerable<int> HeldIds()
 	{
-		for ( var id = 1; id <= Capacity; id++ )
+		for ( var id = 1; id <= Slots; id++ )
 			if ( held[id] )
 				yield return id;
 	}
@@ -232,8 +253,8 @@ public sealed class ThingPool
 		var seen = new HashSet<int>();
 		foreach ( var slot in slots )
 		{
-			if ( slot.Id is < 1 or > Capacity )
-				throw new InvalidDataException( $"Thing id {slot.Id} is outside the pool's 1..{Capacity}." );
+			if ( slot.Id < 1 || slot.Id > Slots )
+				throw new InvalidDataException( $"Thing id {slot.Id} is outside the pool's 1..{Slots}." );
 			if ( !IsThingModel( slot.Model, ThemeParkInc ) )
 				throw new InvalidDataException( $"Thing {slot.Id} has model {(int)slot.Model}, which is not a thing model." );
 			if ( !seen.Add( slot.Id ) )
@@ -267,7 +288,7 @@ public sealed class ThingPool
 	/// </summary>
 	public bool Occupy( int id, SaveThingModel thingModel )
 	{
-		if ( id is < 1 or > Capacity || used[id] || !IsThingModel( thingModel, ThemeParkInc ) )
+		if ( id < 1 || id > Slots || used[id] || !IsThingModel( thingModel, ThemeParkInc ) )
 			return false;
 		var previous = 0;
 		for ( var free = freeHead; free != 0; previous = free, free = nextFree[free] )
@@ -313,13 +334,14 @@ public sealed class ThingPool
 			problems.Add( "the thing pool snapshot has no used list or free list" );
 			return problems;
 		}
+		var capacity = SlotsOf( themeParkInc );
 		var used = new HashSet<int>();
 		foreach ( var slot in snapshot.Used )
 		{
 			if ( slot == null )
 				problems.Add( "a used thing slot is missing" );
-			else if ( slot.Id is < 1 or > Capacity )
-				problems.Add( $"thing id {slot.Id} is outside the pool's 1..{Capacity}" );
+			else if ( slot.Id < 1 || slot.Id > capacity )
+				problems.Add( $"thing id {slot.Id} is outside the pool's 1..{capacity}" );
 			else if ( !IsThingModel( (SaveThingModel)slot.Model, themeParkInc ) )
 				problems.Add( $"thing {slot.Id} has model {slot.Model}, which is not a thing model" );
 			else if ( !used.Add( slot.Id ) )
@@ -328,8 +350,8 @@ public sealed class ThingPool
 		var first = new HashSet<int>();
 		foreach ( var id in snapshot.FreeFirst )
 		{
-			if ( id is < 1 or > Capacity )
-				problems.Add( $"free thing id {id} is outside the pool's 1..{Capacity}" );
+			if ( id < 1 || id > capacity )
+				problems.Add( $"free thing id {id} is outside the pool's 1..{capacity}" );
 			else if ( used.Contains( id ) )
 				problems.Add( $"free thing id {id} is in use" );
 			else if ( !first.Add( id ) )
@@ -407,8 +429,10 @@ public sealed class ThingPool
 
 	private void ResetFreeList()
 	{
-		for ( var id = 1; id <= Capacity; id++ )
-			nextFree[id] = id < Capacity ? id + 1 : 0;
+		var slots = Slots;
+		Array.Clear( nextFree );
+		for ( var id = 1; id <= slots; id++ )
+			nextFree[id] = id < slots ? id + 1 : 0;
 		freeHead = 1;
 	}
 
@@ -416,7 +440,7 @@ public sealed class ThingPool
 	{
 		freeHead = 0;
 		var last = 0;
-		for ( var id = 1; id <= Capacity; id++ )
+		for ( var id = 1; id <= Slots; id++ )
 		{
 			nextFree[id] = 0;
 			if ( used[id] )
@@ -429,8 +453,9 @@ public sealed class ThingPool
 		}
 	}
 
-	// [BIN:TPI-EXE:0x6375E0 thing dispatch] Theme Park Inc's thing kinds reach 0x14, the gardener (0x63763E); Theme Park World's stop at 19
-	private static bool IsThingModel( SaveThingModel value, bool themeParkInc ) => (int)value is >= 1 and <= 19 || themeParkInc && value == SaveThingModel.Gardener;
+	// [BIN:TPI-EXE:0x6375E0 thing dispatch] Theme Park Inc's thing kinds reach 0x14, the gardener (0x63763E), and the update dispatch's table runs to class 0x16 (bound 0x15 at 0x6375EA);
+	// [BIN:TPI-EXE:0x64D7E0 World loader table] the loader builds a thing of every class 1 and 3 to 23 (21 OBJH 0x64D583, 22 CUTS 0x64D5F7, 23 TRNR 0x64D687); Theme Park World's stop at 19
+	private static bool IsThingModel( SaveThingModel value, bool themeParkInc ) => (int)value is >= 1 and <= 19 || themeParkInc && (int)value is >= 20 and <= 23;
 
 	private void ValidateModel( SaveThingModel value )
 	{

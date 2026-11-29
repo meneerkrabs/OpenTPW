@@ -3227,6 +3227,36 @@ public sealed partial class ParkEconomy : IParkEconomy
 	}
 
 	/// <summary>
+	/// The clock and ledger as a native Theme Park Inc load leaves them (<see cref="ThemeParkIncNativeLoadSemantics.ApplyToEconomy"/>): the clock at the first tick of <paramref name="turn"/>
+	/// (the file keeps whole turns, <c>mGameTick</c>) and the ledger restarted at the balance with this year's profit, as <see cref="ImportOriginalBank"/> leaves it (the bank keeps no month
+	/// history).
+	/// </summary>
+	internal void RestartAtNativeTurn( long turn )
+	{
+		ArgumentOutOfRangeException.ThrowIfNegative( turn );
+		Tick = ParkCalendar.TickOfTurn( turn );
+		var profit = Ledger.ProfitThisYear;
+		Ledger.Restore( Ledger.Balance, Ledger.Balance, ParkCalendar.MonthIndex( Tick ), new Dictionary<LedgerCategory, long>(), Array.Empty<LedgerMonth>() );
+		Ledger.RestoreProfitThisYear( profit );
+		Staff.ShiftSchedule( Tick );
+	}
+
+	/// <summary>The park gate as a native Theme Park Inc park file has it (<c>mParkClosed</c>, world <c>+0x1EAB44</c>), without the opening event: a load is no opening.</summary>
+	// [BIN:TPI-EXE:0x64A5B7 park closed] the World writer saves world +0x1EAB44 as mParkClosed and the loader reads it back; the world constructor starts it at 1 (0x6475AD)
+	internal void RestoreNativeParkGate( bool open ) => IsParkOpen = open;
+
+	/// <summary>The thing id the mechanic cursor names (the mechanic HQ's <c>mNextObject</c>, <c>+0x14</c>): an object's thing (the level links it), a negated thing id's own, 0 for none; null when an object's thing is not known.</summary>
+	internal int? ThemeParkIncMechanicCursorThing() => MechanicCursor switch
+	{
+		0 => 0,
+		< 0 => -MechanicCursor,
+		_ => tpiThingIds.TryGetValue( MechanicCursor, out var thing ) ? thing : null
+	};
+
+	/// <summary>The thing id an object with an economy record was linked to (<see cref="LinkThemeParkIncThing"/>); null when it was not.</summary>
+	internal int? ThemeParkIncThingOf( int instance ) => tpiThingIds.TryGetValue( instance, out var thing ) ? thing : null;
+
+	/// <summary>
 	/// Takes an original save's challenge state (<see cref="OriginalEconomyImport"/>): the next offer day, the round-robin position, the finished and
 	/// declined challenges, and a challenge that is running (accepted, with its deadline and the value it has reached) or offered and unanswered.
 	/// </summary>

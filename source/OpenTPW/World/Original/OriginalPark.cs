@@ -29,6 +29,12 @@ public sealed class OriginalPark
 		Catalog = catalog;
 	}
 
+	/// <summary>
+	/// The native park file the Science park was loaded from instead of the prebuilt (the developer path <c>--load-native-tpi-park</c>, <see cref="ThemeParkIncNativeParkFile"/>): its payload in
+	/// the writer's block model, which the economy loads (<see cref="ParkEconomyRuntime.ForThemeParkIncNativePark"/>) and a native save writes back with live state. Null for any other park.
+	/// </summary>
+	public ThemeParkIncSavePayload? NativeFile { get; private init; }
+
 	/// <summary>Whether the level draws a <c>terrain/dlake.MD2</c> it holds: not a Theme Park Inc level with an <c>obstacles</c> folder (every shipped zone has one), whose lake is the obstacle 1703.</summary>
 	internal static bool DrawsTerrainLake( string levelName ) => !(GameEditions.IsThemeParkInc && FileSystem.DirectoryExists( $"/levels/{levelName}/obstacles" ));
 
@@ -96,6 +102,20 @@ public sealed class OriginalPark
 			yield break;
 		}
 		// [BIN:STP-PPC:0x10137600 player save setup] the level's easymode park is copied into a player's saves only for Instant Action players (0x1013741C passes the mode flag)
+		// the developer path --load-native-tpi-park: the Science park comes from the given native park file, read through the same import as the prebuilt, and its economy loads natively
+		if ( tpiPrebuilt && readShippedSave && ThemeParkIncNativeParkFile.RequestedPath is { } nativePath )
+		{
+			yield return null;
+			var payload = ThemeParkIncNativeParkFile.ReadPayload( nativePath );
+			var native = OriginalParkImport.ImportThemeParkInc( payload, map );
+			foreach ( var item in native.PlacedObjects.Select( item => item.Record ).Concat( native.FixedItems ).Concat( native.UnresolvedObjects ) )
+			{
+				if ( !catalog.ContainsKey( item.InfoId ) )
+					throw new InvalidDataException( $"Native park file object {item.Index} has Info.Id {item.InfoId}, which no {levelName} object archive declares." );
+			}
+			yield return new OriginalPark( levelName, map, model, lake, native, catalog ) { NativeFile = ThemeParkIncSavePayload.Read( payload ) };
+			yield break;
+		}
 		if ( savePath != null )
 		{
 			yield return null;

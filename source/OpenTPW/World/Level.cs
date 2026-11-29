@@ -437,7 +437,8 @@ public partial class Level : IDisposable
 				else if ( !IsReadOnlyVisit && GameEditions.Capabilities.Money && resume != null )
 					Park = ParkEconomyRuntime.ForResume( resumedEconomy ?? throw new InvalidDataException( "The resumed economy is missing." ), start );
 				else if ( !IsReadOnlyVisit && GameEditions.IsThemeParkInc && GameEditions.Capabilities.Money && resume == null )
-					Park = ParkEconomyRuntime.ForThemeParkIncLevel( OriginalPark, Seed );
+					Park = OriginalPark.NativeFile is { } nativeFile ? ParkEconomyRuntime.ForThemeParkIncNativePark( OriginalPark, nativeFile, Seed )
+						: ParkEconomyRuntime.ForThemeParkIncLevel( OriginalPark, Seed );
 			}
 			yield return 0.2f;
 		}
@@ -720,7 +721,8 @@ public partial class Level : IDisposable
 			ImportOriginalParticles();
 			ImportOriginalMessageTube();
 			yield return 0.95f;
-			if ( resumeState == null && !GameEditions.IsThemeParkInc && OriginalPark.Save != null && visitLayout == null )
+			// a native Theme Park Inc park file's things not rebuilt (the person-free file's singletons and objects without an archive) keep their slots as the World loader left them
+			if ( resumeState == null && (!GameEditions.IsThemeParkInc || OriginalPark.NativeFile != null) && OriginalPark.Save != null && visitLayout == null )
 				ReleaseUnimportedThings();
 			if ( GameEditions.Capabilities.Staff )
 				foreach ( var _ in SetupStaffSteps() )

@@ -132,7 +132,7 @@ public sealed class ThemeParkIncStaff
 		for ( var slot = 0; slot < PoolSlots; slot++ )
 		{
 			if ( slots[slot] is { } candidate && (uint)(turn - candidate.Stamp) > (uint)(4 * candidate.Timeout) && !placing[slot] && SelectedSlot != slot )
-				slots[slot] = null;
+				Vacate( slot );
 		}
 		if ( (uint)(turn - PoolStamp) <= (uint)(4 * settings.TimeBetweenStaffUpdates) )
 			return;
@@ -240,7 +240,7 @@ public sealed class ThemeParkIncStaff
 		for ( var other = 0; other < PoolSlots; other++ )
 		{
 			if ( slots[other] is { } candidate && atParkMaximum[(int)candidate.Role] && !placing[other] && SelectedSlot != other )
-				slots[other] = null;
+				Vacate( other );
 		}
 		return true;
 	}
@@ -255,7 +255,7 @@ public sealed class ThemeParkIncStaff
 		placing[slot] = false;
 		if ( !placed )
 			return null;
-		slots[slot] = null;
+		Vacate( slot );
 		var member = ThemeParkIncStaffMember.Hire( candidate, NextId++ );
 		members.Insert( 0, member );
 		return member;
@@ -506,8 +506,74 @@ public sealed class ThemeParkIncStaff
 		StrikeForced = state.StrikeForced;
 		LastWageDemandDay = state.LastWageDemandDay;
 		SelectedSlot = -1;
+		Array.Clear( vacated );
 		// a save from before the staff HQ's slots is refused (ParkSaveFile.ValidateEdition), so every restored snapshot holds the HQ
 		Hq.Restore( state.Hq ?? throw new InvalidDataException( "The Theme Park Inc staff snapshot holds no staff HQ." ) );
+	}
+
+	/// <summary>
+	/// The record each empty slot still holds, as far as this session knows it: the candidate that left it (its valid byte cleared) or the stale record a native park file brought. The
+	/// original's pool only clears a leaving candidate's valid byte (<c>+0x11</c>), so its other fields stay in the slot and a native save writes them (<see cref="ThemeParkIncNativePool"/>).
+	/// Not part of <see cref="Capture"/>: nothing reads an empty slot's fields, so they are no park state; an OpenTPW save and resume forgets them.
+	/// </summary>
+	// [BIN:TPI-EXE:0x631B85 expiry] the expiry writes 0 to the valid byte alone; [BIN:TPI-EXE:0x6319E0 placement end] a completed placement clears the valid byte, a cancelled one the being-placed byte
+	private readonly ThemeParkIncVacatedSlot?[] vacated = new ThemeParkIncVacatedSlot?[PoolSlots];
+
+	/// <summary>What an empty slot still holds (null for a slot that holds a candidate, or whose last record this session does not know).</summary>
+	internal ThemeParkIncVacatedSlot? VacatedAt( int slot ) => slot >= 0 && slot < PoolSlots && slots[slot] == null ? vacated[slot] : null;
+
+	private void Vacate( int slot )
+	{
+		vacated[slot] = new ThemeParkIncVacatedSlot( slots[slot], null );
+		slots[slot] = null;
+	}
+
+	/// <summary>
+	/// Takes a native park file's hiring pool (<c>0x6308A0</c>, the load half): each valid slot's candidate, its being-placed byte, the stale record of each empty slot, the people-in-category
+	/// words and stop-producing bytes the last park maximum check left, the pool's stamp and the opening-pool flag. The candidates are numbered 1 upwards in slot order, as the original keeps no
+	/// candidate id (<see cref="ThemeParkIncNativeLoadSemantics.NumberCandidates"/>); a candidate's sprite byte becomes a draw that reduces to it (<see cref="ThemeParkIncNativePool.DrawOf"/>).
+	/// Only a pool without members can be loaded (the staff things are phase N6).
+	/// </summary>
+	internal void ImportNative( ThemeParkIncNativePool.Loaded pool )
+	{
+		if ( members.Count != 0 )
+			throw new InvalidOperationException( "A native park file's hiring pool is loaded into a staff without members only." );
+		Array.Copy( pool.Slots, slots, PoolSlots );
+		Array.Copy( pool.Placing, placing, PoolSlots );
+		Array.Copy( pool.Vacated, vacated, PoolSlots );
+		Array.Copy( pool.PeopleInCategory, hired, 6 );
+		Array.Copy( pool.StopProducing, atParkMaximum, 6 );
+		PoolStamp = pool.Stamp;
+		openingPoolMade = pool.OpeningPoolMade;
+		NextId = pool.NextId;
+		SelectedSlot = -1;
+	}
+
+	/// <summary>The people-in-category words and stop-producing flags of the last park maximum check (<c>pool +0x400</c>, <c>+0x41D</c>), as a native save writes them.</summary>
+	internal (int[] PeopleInCategory, bool[] StopProducing, bool OpeningPoolMade) NativeCounters() => ((int[])hired.Clone(), (bool[])atParkMaximum.Clone(), openingPoolMade);
+
+	/// <summary>Gives the candidates new ids in slot order from 1 and the next id after them (a native load's numbering); refused while members exist.</summary>
+	internal void Renumber()
+	{
+		if ( members.Count != 0 )
+			throw new InvalidOperationException( "Candidates are renumbered in a staff without members only." );
+		var next = 1;
+		for ( var slot = 0; slot < PoolSlots; slot++ )
+			if ( slots[slot] is { } candidate )
+				slots[slot] = candidate with { Id = next++ };
+		NextId = next;
+	}
+
+	/// <summary>Replaces every candidate's sprite draw (and the vacated slots' candidates') by <paramref name="reduce"/> of it.</summary>
+	internal void ReduceSpriteDraws( Func<ThemeParkIncHireCandidate, uint> reduce )
+	{
+		for ( var slot = 0; slot < PoolSlots; slot++ )
+		{
+			if ( slots[slot] is { } candidate )
+				slots[slot] = candidate with { SpriteDraw = reduce( candidate ) };
+			if ( vacated[slot]?.Candidate is { } left )
+				vacated[slot] = vacated[slot]! with { Candidate = left with { SpriteDraw = reduce( left ) } };
+		}
 	}
 
 	/// <summary>Whether the slot's candidate is being placed.</summary>

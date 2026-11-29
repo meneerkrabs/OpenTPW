@@ -27,7 +27,13 @@ public enum SaveThingModel
 	UIMsgReceiver = 17,
 	ChallengeSystem = 19,
 	/// <summary>Theme Park Inc's gardener (kind 0x14, the thing dispatch's <c>0x63763E</c>).</summary>
-	Gardener = 20
+	Gardener = 20,
+	/// <summary>Theme Park Inc's mission controller (stream tag <c>OBJH</c>), class 21 of the World loader's table <c>0x64D7E0</c> (case <c>0x64D583</c>).</summary>
+	ThemeParkIncObjh = 21,
+	/// <summary>Theme Park Inc's cutscene thing (stream tag <c>CUTS</c>), class 22 (case <c>0x64D5F7</c>).</summary>
+	ThemeParkIncCuts = 22,
+	/// <summary>Theme Park Inc's <c>TRNR</c> thing, class 23 (case <c>0x64D687</c>): the thing base only.</summary>
+	ThemeParkIncTrnr = 23
 }
 
 /// <summary>

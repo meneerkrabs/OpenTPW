@@ -91,6 +91,18 @@ public static class OriginalParkExport
 		var bankThing = world.Things.FirstOrDefault( thing => thing.Id == world.Variables.BankAccount && thing.Model == SaveThingModel.Bank )
 			?? throw new InvalidDataException( "The template names no bank account thing; the economy has nowhere to go." );
 		var bank = SaveBank.Read( bankThing.Body, new SaveThing( (int)bankThing.Id, SaveThingModel.Bank, (int)bankThing.Next, 0, 0, bankThing.Body.Length ) );
+		var written = WriteBank( bank, park );
+		bankThing.Body = written.ToBody();
+		lines.Add( $"Bank: balance {written.Account.Balance}, admission fee {written.Account.AdmissionFee}, profit this year {written.Account.ProfitThisYear}, {written.Loans.Count( loan => loan.Bought )} bought loans." );
+	}
+
+	/// <summary>
+	/// <paramref name="bank"/> with <paramref name="park"/>'s bank words and loans: the admission fee, balance, batch balance, withdrawals flag, last balance, turn entered red and profit this
+	/// year, each offer bought or not as the economy has it; the base and every other word of the offers are kept. Shared by the Theme Park Inc native writer, whose bank body is the same
+	/// (<c>0x5BFD50</c>).
+	/// </summary>
+	internal static SaveBank WriteBank( SaveBank bank, ParkSaveFile.Data park )
+	{
 		int Narrow( long value, string field ) => value is >= int.MinValue and <= int.MaxValue ? (int)value
 			: throw new InvalidDataException( $"The bank's {field} {value} does not fit the original's 32-bit word." );
 		var account = bank.Account with
@@ -116,9 +128,7 @@ public static class OriginalParkExport
 					MonthlyRepayment = Narrow( bought.MonthlyRepayment, "loan repayment" ), MonthsRepaid = bought.Months - bought.MonthsRemaining, LenderNameIndex = bought.LenderNameIndex,
 				} );
 		}
-		var written = bank with { Account = account, Loans = loans };
-		bankThing.Body = written.ToBody();
-		lines.Add( $"Bank: balance {account.Balance}, admission fee {account.AdmissionFee}, profit this year {account.ProfitThisYear}, {loans.Count( loan => loan.Bought )} bought loans." );
+		return bank with { Account = account, Loans = loans };
 	}
 
 	/// <summary>Each object type's first-purchase turn (<c>+0x1C</c> of its control record, stamped by <c>0x4DB690</c> while 0) from the economy's counters; types the economy never bought keep the record's word.</summary>

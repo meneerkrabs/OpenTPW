@@ -62,6 +62,8 @@ public sealed class ParkEconomyRuntime
 			Economy.OpenPark();
 			Log.Trace( "Park economy: the Theme Park Inc park opens at the start." );
 		}
+		else if ( NativeLoad )
+			Log.Trace( $"Park economy: the native park file's park is {(Economy.IsParkOpen ? "open" : "closed")}, as saved." );
 		else if ( Import is { ParkClosed: true } )
 			Log.Trace( "Park economy: the imported park is closed, as saved." );
 		else if ( Import == null )
@@ -176,6 +178,38 @@ public sealed class ParkEconomyRuntime
 	/// </summary>
 	public static ParkEconomyRuntime ForThemeParkIncLevel( OriginalPark park, WorldSeed? seed = null )
 	{
+		var economy = CreateThemeParkIncEconomy( park, seed );
+		return new ParkEconomyRuntime( economy, import: null )
+		{
+			Start = new ParkStart( ParkStartKind.FullSimulation, ParkGameMode.FullSimulation, EasyBalance: false, ImportShippedSave: false ),
+			StartsOpen = true
+		};
+	}
+
+	/// <summary>
+	/// Creates the money economy of a Theme Park Inc park loaded from a native park file (<paramref name="file"/>, the payload <paramref name="park"/>'s save was imported from): the economy
+	/// <see cref="ForThemeParkIncLevel"/> builds, then the file's turn, world generator, park gate, bank, staff pool, mission controller, cutscene thing and mechanic cursor
+	/// (<see cref="ThemeParkIncNativePark.Import"/>, docs/reverse/TPI-PARK-WRITER.md "N2"). The park stays as the file has it: it does not open when its guests attach. A developer path
+	/// (<c>--load-native-tpi-park</c>); the new-career Science start is unchanged (user decision D-W3: after N5).
+	/// </summary>
+	public static ParkEconomyRuntime ForThemeParkIncNativePark( OriginalPark park, ThemeParkIncSavePayload file, WorldSeed? seed = null )
+	{
+		ArgumentNullException.ThrowIfNull( file );
+		var economy = CreateThemeParkIncEconomy( park, seed );
+		foreach ( var line in ThemeParkIncNativePark.Import( economy, file ) )
+			Log.Trace( $"Native park load: {line}" );
+		return new ParkEconomyRuntime( economy, import: null )
+		{
+			Start = new ParkStart( ParkStartKind.FullSimulation, ParkGameMode.FullSimulation, EasyBalance: false, ImportShippedSave: false ),
+			NativeLoad = true
+		};
+	}
+
+	/// <summary>The economy was loaded from a native Theme Park Inc park file (<see cref="ForThemeParkIncNativePark"/>): its gate is the file's.</summary>
+	public bool NativeLoad { get; private init; }
+
+	private static ParkEconomy CreateThemeParkIncEconomy( OriginalPark park, WorldSeed? seed )
+	{
 		ArgumentNullException.ThrowIfNull( park );
 		EconomyApproximations.LogOnce();
 		var settings = BalanceSettings.LoadThemeParkInc( park.LevelName );
@@ -187,11 +221,7 @@ public sealed class ParkEconomyRuntime
 			economy.StatisticsHistory.RestoreOriginal( statistics );
 		Log.Trace( $"Park economy: Theme Park Inc money rules; {park.LevelName} balance from {string.Join( ", ", settings.Standard.Sources )}; "
 			+ $"cash ${economy.Balance}, entrance fee ${economy.EntranceFee}, {economy.Catalog.Objects.Count} catalogue objects, Theme Park Inc staff ({(economy.TpiStaff == null ? "none" : "all six roles, the guards without chase and first aid")}), Theme Park Inc challenges ({(economy.TpiChallenges == null ? "none" : "ported types only")}), research and training in play once a mission offers their rooms (the research room from mission 1, the training room from mission 2, or 1 after the obstacle research)." );
-		return new ParkEconomyRuntime( economy, import: null )
-		{
-			Start = new ParkStart( ParkStartKind.FullSimulation, ParkGameMode.FullSimulation, EasyBalance: false, ImportShippedSave: false ),
-			StartsOpen = true
-		};
+		return economy;
 	}
 
 	/// <summary>Wraps a separately validated and restored economy without importing or opening a shipped park.</summary>

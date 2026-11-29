@@ -30,6 +30,9 @@ public partial class Level
 				Things.AllocateWorldSetup();
 			}
 		}
+		else if ( GameEditions.IsThemeParkInc && OriginalPark?.NativeFile is { } native && visitLayout == null )
+			// a native Theme Park Inc park file: the World loader's pool, the saved things in file order and the free list ascending (0x64BC00, 0x64D759)
+			ThemeParkIncNativeLoadSemantics.RestorePool( Things, ThemeParkIncNativePark.ThingOrder( native.World ) );
 		else if ( !GameEditions.IsThemeParkInc && OriginalPark?.Save is { } save && visitLayout == null )
 		{
 			var chain = save.World.Things.Where( thing => thing.Id <= ThingPool.Capacity ).Select( thing => new ThingSlot( thing.Id, thing.Model ) ).ToList();

@@ -48,7 +48,7 @@ TPWS container, and its balance settings grow.
 | Sound banks `.sdt` | 48 | 28 | 26/28; the 2 failures are truncated music banks, see below |
 | Textures | 8,712 `.wct` | 34 `.wct` (intro only), 7,283 `.fsh`, 2,856 `.tga`, 172 `.png` | `.wct` 34/34; `.fsh` 7,283/7,283 decode to RGBA ([FSH.md](FSH.md)) |
 | Terrain/attribute maps `.map` (`TP2M`) | 5 | 4 | 4/4; the other `.map` files are sound catalogs in both games |
-| Saves | `Easymode.TPWI` (magic 400) | `prebuilt.TPWS` (magic 500, extended header) | read-only science prebuilt import; no TPI save writing |
+| Saves | `Easymode.TPWI` (magic 400) | `prebuilt.TPWS` (magic 500, extended header) | read-only science prebuilt import; the native park writer is at phase N1 (pass-through, tests only: [TPI-PARK-WRITER.md](reverse/TPI-PARK-WRITER.md)) |
 | Movies | QuickTime `.mov` (Mac edition) | 2 `.tgq` (`SCHl`) | 2/2 |
 | Banner companions `.mtr` | none on the Mac CD | 7 | 0/7: header words differ from the TPW variant |
 
@@ -495,8 +495,9 @@ prebuilt).
 | 1 guest | `PERS` | 619 | `ThemeParkIncPerson`; none in the prebuilt, load `0x60d260` |
 | 4 to 8 staff, 20 gardener | `MECH`, `HAND`, `ENTR`, `GUAR`, `RESE`, `GARD` | 684 to 696 plus 4 per saved ring entry (six rings of at most 30) | `ThemeParkIncPerson`; none in the prebuilt, role loads `0x5d9e40`, `0x5d4ba0`, `0x5d1600`, `0x5d3500`, `0x61b3c0`, `0x5d2510` over the staff base `0x6267c0` |
 
-Models 0, 2 and 18 have no serializer (the jump table `0x64d7e0` sends 18 to the challenge case too, but only 19 is witnessed) and are
-rejected. Every other model's width is its own reader's (`ThemeParkIncBodyLayout`); no width is a constant taken from the
+Models 0, 2 and above 23 have no serializer and are rejected (the original's loader skips such a node and frees it again, `0x64d709`,
+`0x64d759`, leaving a corrupt park). Model 18 shares the challenge system's case in both tables (`0x64d7e0`) and is read like model 19
+since the park writer's phase N1 (TPI-PARK-WRITER.md). Every other model's width is its own reader's (`ThemeParkIncBodyLayout`); no width is a constant taken from the
 prebuilt and none is found by searching for the next header, so a complete header lookalike inside any body is data (tests plant
 one in every traced body). The six formerly closure-derived widths (411, 233, 76,617, 8,414, 104 and 1,287) are reproduced by the layouts.
 Guests, staff and gardeners are absent from the prebuilt, so their layouts rest on the load routines and an emulation of them

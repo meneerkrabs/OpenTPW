@@ -260,7 +260,7 @@ public sealed class OriginalSavePayload
 		foreach ( var block in layout.Blocks )
 		{
 			var bytes = payload.Slice( block.Offset, block.Length );
-			var reader = new BlockReader( bytes, block.Block.ToString() );
+			var reader = new SaveBlockReader( bytes, block.Block.ToString() );
 			switch ( block.Block )
 			{
 				case SaveBlock.ActionRecording:
@@ -342,12 +342,12 @@ public sealed class OriginalSavePayload
 	public byte[] Write()
 	{
 		var writer = new SaveByteWriter();
-		WriteActionRecording( writer );
+		WriteActionRecording( writer, ActionRecording );
 		WriteWorld( writer );
 		writer.Tag( "WRLD" );
-		WriteScripts( writer );
+		WriteScripts( writer, Scripts );
 		writer.Tag( "SPSC" );
-		WriteParticles( writer );
+		WriteParticles( writer, Particles );
 		writer.Tag( "PART" );
 		WriteMessageCentre( writer );
 		writer.Tag( "MESS" );
@@ -367,9 +367,9 @@ public sealed class OriginalSavePayload
 		writer.U32( (uint)(SaveBlockWidths.TrackChunkHeaderBytes + TrackRides.Length) );
 		writer.Bytes( TrackRides );
 		writer.Tag( "TRAK" );
-		WriteFlyingRides( writer );
+		WriteFlyingRides( writer, FlyingRides );
 		writer.Tag( "FLYR" );
-		WriteRsse( writer );
+		WriteRsse( writer, Rsse );
 		writer.Tag( "RSSE" );
 		foreach ( var word in Camera )
 			writer.U32( word );
@@ -385,7 +385,7 @@ public sealed class OriginalSavePayload
 		writer.U32( (uint)AdvisorSecond.Length );
 		writer.Bytes( AdvisorSecond );
 		writer.Tag( "ADVS" );
-		WriteSound( writer );
+		WriteSound( writer, Sound );
 		writer.Tag( "SOUN" );
 		writer.Bytes( Cheat );
 		writer.Tag( "CHTS" );
@@ -397,11 +397,11 @@ public sealed class OriginalSavePayload
 	}
 
 	// [BIN:TPW-EXE:0x403780 action recording writer] u32 mLoadedPublishedPark (4 bytes from this + 8), u32 recording size (virtual size call), the recording bytes
-	private void WriteActionRecording( SaveByteWriter writer )
+	internal static void WriteActionRecording( SaveByteWriter writer, SaveActionRecordingData actionRecording )
 	{
-		writer.U32( ActionRecording.Published ? 1u : 0u );
-		writer.U32( (uint)ActionRecording.Recording.Length );
-		writer.Bytes( ActionRecording.Recording );
+		writer.U32( actionRecording.Published ? 1u : 0u );
+		writer.U32( (uint)actionRecording.Recording.Length );
+		writer.Bytes( actionRecording.Recording );
 	}
 
 	// [BIN:TPW-EXE:0x516C80 World writer] 26 labelled u32/u16 writes from the log labels at 0x748744 (version) and 0x7629FC..0x76286C (mArrivalVehicle_Size1 .. mFirstObject), then the serializers 0x4D3AA0 (control manager), 0x4D7A70 (macro AI: 0x507850, 0x4F7F30, 0x4CF050) and 0x4D7EA0 (map), then the labels "Used Thing Head" (0x7627E4), "Used Thing Next" (0x7627D4) and "thingmodel" (0x7627C8) and one serializer call per model. The block routines are single serializers the loader 0x5179C0 calls at the same addresses (0x5181E7 for the control manager), run with the writer's stream, so the loader's field order, read from the loader, is the writer's
@@ -492,39 +492,39 @@ public sealed class OriginalSavePayload
 	}
 
 	// [BIN:TPW-EXE:0x475650 Scripts writer] 'SCPT', 0x118, the slot count, the slot words, then the 0x118-byte record of each nonzero slot from 1 on
-	private void WriteScripts( SaveByteWriter writer )
+	internal static void WriteScripts( SaveByteWriter writer, SaveScriptsData scripts )
 	{
 		writer.U32( SaveBlockWidths.ScriptsMagic );
 		writer.U32( SaveBlockWidths.ScriptRecordBytes );
-		writer.U32( (uint)Scripts.SlotWords.Length );
-		foreach ( var word in Scripts.SlotWords )
+		writer.U32( (uint)scripts.SlotWords.Length );
+		foreach ( var word in scripts.SlotWords )
 			writer.U32( word );
 		var used = 0;
-		for ( var slot = 1; slot < Scripts.SlotWords.Length; slot++ )
+		for ( var slot = 1; slot < scripts.SlotWords.Length; slot++ )
 		{
-			if ( Scripts.SlotWords[slot] == 0 )
+			if ( scripts.SlotWords[slot] == 0 )
 				continue;
-			if ( used >= Scripts.Records.Count )
+			if ( used >= scripts.Records.Count )
 				throw new InvalidOperationException( "A nonzero script slot has no record." );
-			writer.Bytes( Scripts.Records[used++] );
+			writer.Bytes( scripts.Records[used++] );
 		}
-		if ( used != Scripts.Records.Count )
+		if ( used != scripts.Records.Count )
 			throw new InvalidOperationException( "More script records than nonzero slots." );
 	}
 
 	// [BIN:TPW-EXE:0x51F680 Particles writer] 'PCLT', the on flag and, when on, the counted globals table (0x9E68), the counted pool table (0x8B60) and the counted tail (the call 0x41661B passes 0)
-	private void WriteParticles( SaveByteWriter writer )
+	internal static void WriteParticles( SaveByteWriter writer, SaveParticlesData particles )
 	{
 		writer.U32( SaveBlockWidths.ParticlesMagic );
-		writer.U32( Particles.On ? 1u : 0u );
-		if ( !Particles.On )
+		writer.U32( particles.On ? 1u : 0u );
+		if ( !particles.On )
 			return;
-		writer.U32( (uint)Particles.Globals.Length );
-		writer.Bytes( Particles.Globals );
-		writer.U32( (uint)Particles.Pool.Length );
-		writer.Bytes( Particles.Pool );
-		writer.U32( (uint)Particles.Tail.Length );
-		writer.Bytes( Particles.Tail );
+		writer.U32( (uint)particles.Globals.Length );
+		writer.Bytes( particles.Globals );
+		writer.U32( (uint)particles.Pool.Length );
+		writer.Bytes( particles.Pool );
+		writer.U32( (uint)particles.Tail.Length );
+		writer.Bytes( particles.Tail );
 	}
 
 	// [BIN:TPW-EXE:0x40FC80 message centre writer] a word and 29 lists (u32 count, count × u16)
@@ -542,31 +542,31 @@ public sealed class OriginalSavePayload
 	}
 
 	// [BIN:TPW-EXE:0x55DE70 flying rides writer] 'FLY_', the on word and, when on, the counted slot array, ten words and the last word's byte count for every nonzero slot 1 to 98
-	private void WriteFlyingRides( SaveByteWriter writer )
+	internal static void WriteFlyingRides( SaveByteWriter writer, SaveFlyingRidesData flyingRides )
 	{
 		writer.U32( SaveBlockWidths.FlyingMagic );
-		writer.U32( FlyingRides.On ? 1u : 0u );
-		if ( !FlyingRides.On )
+		writer.U32( flyingRides.On ? 1u : 0u );
+		if ( !flyingRides.On )
 			return;
-		writer.U32( (uint)FlyingRides.Array.Length );
-		writer.Bytes( FlyingRides.Array );
-		foreach ( var word in FlyingRides.Words )
+		writer.U32( (uint)flyingRides.Array.Length );
+		writer.Bytes( flyingRides.Array );
+		foreach ( var word in flyingRides.Words )
 			writer.U32( word );
-		foreach ( var body in FlyingRides.Bodies )
+		foreach ( var body in flyingRides.Bodies )
 			writer.Bytes( body );
 	}
 
 	// [BIN:TPW-EXE:0x559350 RSSE writer] 'RSSE', 0x14 and the header, five padding words, the record count and size, then per record the struct, eight counted buffers, the folder and the 'OBJ ' list
-	private void WriteRsse( SaveByteWriter writer )
+	internal static void WriteRsse( SaveByteWriter writer, SaveRsseData rsse )
 	{
 		writer.U32( SaveRsseBlock.Magic );
 		writer.U32( SaveRsseBlock.HeaderBytes );
-		writer.Bytes( Rsse.Header );
-		foreach ( var word in Rsse.Padding )
+		writer.Bytes( rsse.Header );
+		foreach ( var word in rsse.Padding )
 			writer.U32( word );
-		writer.U32( (uint)Rsse.Records.Count );
-		writer.U32( Rsse.RecordSize );
-		foreach ( var record in Rsse.Records )
+		writer.U32( (uint)rsse.Records.Count );
+		writer.U32( rsse.RecordSize );
+		foreach ( var record in rsse.Records )
 		{
 			writer.Bytes( record.Struct );
 			for ( var buffer = 0; buffer < SaveRsseBlock.BufferCount; buffer++ )
@@ -586,17 +586,17 @@ public sealed class OriginalSavePayload
 	}
 
 	// [BIN:TPW-EXE:0x51C350 sound writer] the on word, a word, the counted settings and, when on, three words and the chunk (its length word first)
-	private void WriteSound( SaveByteWriter writer )
+	internal static void WriteSound( SaveByteWriter writer, SaveSoundData sound )
 	{
-		writer.U32( Sound.On ? 1u : 0u );
-		writer.U32( Sound.Word );
-		writer.U32( (uint)Sound.Settings.Length );
-		writer.Bytes( Sound.Settings );
-		if ( !Sound.On )
+		writer.U32( sound.On ? 1u : 0u );
+		writer.U32( sound.Word );
+		writer.U32( (uint)sound.Settings.Length );
+		writer.Bytes( sound.Settings );
+		if ( !sound.On )
 			return;
-		writer.Bytes( Sound.ChunkWords );
-		writer.U32( (uint)(Sound.Chunk.Length + 4) );
-		writer.Bytes( Sound.Chunk );
+		writer.Bytes( sound.ChunkWords );
+		writer.U32( (uint)(sound.Chunk.Length + 4) );
+		writer.Bytes( sound.Chunk );
 	}
 
 	private static OriginalSaveWorldData ReadWorld( ReadOnlySpan<byte> bytes )
@@ -604,7 +604,7 @@ public sealed class OriginalSavePayload
 		var fields = new SaveFieldReader( bytes, 0, "World variables" );
 		var variables = SaveWorldVariables.Read( ref fields );
 		var world = new OriginalSaveWorldData { Variables = variables };
-		var reader = new BlockReader( bytes[fields.Position..], "World" );
+		var reader = new SaveBlockReader( bytes[fields.Position..], "World" );
 		world.Controls = new SaveObjectControlTable
 		{
 			Records = reader.Take( SaveObjectControls.Slots * SaveObjectControl.Bytes ), Count = reader.U32(), PreviousSearchKey = reader.U16(),
@@ -630,7 +630,7 @@ public sealed class OriginalSavePayload
 		return world;
 	}
 
-	private static SaveScriptsData ReadScripts( ref BlockReader reader )
+	internal static SaveScriptsData ReadScripts( ref SaveBlockReader reader )
 	{
 		if ( reader.U32() != SaveBlockWidths.ScriptsMagic || reader.U32() != SaveBlockWidths.ScriptRecordBytes )
 			throw new InvalidDataException( "Save Scripts block does not start with 'SCPT' and 0x118." );
@@ -641,7 +641,7 @@ public sealed class OriginalSavePayload
 		return data;
 	}
 
-	private static SaveParticlesData ReadParticles( ref BlockReader reader )
+	internal static SaveParticlesData ReadParticles( ref SaveBlockReader reader )
 	{
 		if ( reader.U32() != SaveBlockWidths.ParticlesMagic )
 			throw new InvalidDataException( "Save Particles block does not start with 'PCLT'." );
@@ -654,7 +654,7 @@ public sealed class OriginalSavePayload
 		return data;
 	}
 
-	private static SaveMessageCentreData ReadMessageCentre( ref BlockReader reader )
+	private static SaveMessageCentreData ReadMessageCentre( ref SaveBlockReader reader )
 	{
 		var data = new SaveMessageCentreData { Word = reader.U32() };
 		for ( var list = 0; list < SaveBlockWidths.MessageLists; list++ )
@@ -669,7 +669,7 @@ public sealed class OriginalSavePayload
 		return data;
 	}
 
-	private static SaveFlyingRidesData ReadFlyingRides( ref BlockReader reader )
+	internal static SaveFlyingRidesData ReadFlyingRides( ref SaveBlockReader reader )
 	{
 		if ( reader.U32() != SaveBlockWidths.FlyingMagic )
 			throw new InvalidDataException( "Save FlyingRides block does not start with 'FLY_'." );
@@ -685,7 +685,7 @@ public sealed class OriginalSavePayload
 		return data;
 	}
 
-	private static SaveRsseData ReadRsse( ref BlockReader reader )
+	internal static SaveRsseData ReadRsse( ref SaveBlockReader reader )
 	{
 		if ( reader.U32() != SaveRsseBlock.Magic )
 			throw new InvalidDataException( "Save RSSE block does not start with 'RSSE'." );
@@ -725,7 +725,7 @@ public sealed class OriginalSavePayload
 		var block = layout[SaveBlock.Sound];
 		try
 		{
-			var reader = new BlockReader( payload.Slice( block.Offset, block.Length ), nameof( SaveBlock.Sound ) );
+			var reader = new SaveBlockReader( payload.Slice( block.Offset, block.Length ), nameof( SaveBlock.Sound ) );
 			return ReadSound( ref reader );
 		}
 		catch ( Exception exception ) when ( exception is InvalidDataException or ArgumentOutOfRangeException or OverflowException )
@@ -734,7 +734,7 @@ public sealed class OriginalSavePayload
 		}
 	}
 
-	private static SaveSoundData ReadSound( ref BlockReader reader )
+	internal static SaveSoundData ReadSound( ref SaveBlockReader reader )
 	{
 		var data = new SaveSoundData { On = reader.U32() != 0, Word = reader.U32(), Settings = reader.Counted() };
 		if ( !data.On )
@@ -746,50 +746,50 @@ public sealed class OriginalSavePayload
 		data.Chunk = reader.Take( checked((int)length - 4) );
 		return data;
 	}
+}
 
-	/// <summary>A cursor over one block's bytes.</summary>
-	private ref struct BlockReader
+/// <summary>A cursor over one block's bytes.</summary>
+internal ref struct SaveBlockReader
+{
+	private readonly ReadOnlySpan<byte> data;
+	private readonly string block;
+	private int position;
+
+	public SaveBlockReader( ReadOnlySpan<byte> data, string block )
 	{
-		private readonly ReadOnlySpan<byte> data;
-		private readonly string block;
-		private int position;
-
-		public BlockReader( ReadOnlySpan<byte> data, string block )
-		{
-			this.data = data;
-			this.block = block;
-			position = 0;
-		}
-
-		public readonly int Remaining => data.Length - position;
-		public readonly ReadOnlySpan<byte> Rest => data[position..];
-		public readonly byte Peek() => position < data.Length ? data[position] : throw new InvalidDataException( $"Save {block} block is truncated." );
-
-		public void Skip( int count ) => Take( count );
-
-		public byte[] Take( int count )
-		{
-			if ( count < 0 || count > data.Length - position )
-				throw new InvalidDataException( $"Save {block} block is truncated at offset {position} (needs {count} more bytes, {data.Length - position} remain)." );
-			var result = data.Slice( position, count ).ToArray();
-			position += count;
-			return result;
-		}
-
-		public uint U32() => BinaryPrimitives.ReadUInt32LittleEndian( Take( 4 ) );
-		public ushort U16() => BinaryPrimitives.ReadUInt16LittleEndian( Take( 2 ) );
-		public int I32() => BinaryPrimitives.ReadInt32LittleEndian( Take( 4 ) );
-		public long I64() => BinaryPrimitives.ReadInt64LittleEndian( Take( 8 ) );
-
-		public uint[] Words( int count )
-		{
-			var words = new uint[count];
-			for ( var index = 0; index < count; index++ )
-				words[index] = U32();
-			return words;
-		}
-
-		/// <summary>A <c>u32</c> byte count and that many bytes.</summary>
-		public byte[] Counted() => Take( checked((int)U32()) );
+		this.data = data;
+		this.block = block;
+		position = 0;
 	}
+
+	public readonly int Remaining => data.Length - position;
+	public readonly ReadOnlySpan<byte> Rest => data[position..];
+	public readonly byte Peek() => position < data.Length ? data[position] : throw new InvalidDataException( $"Save {block} block is truncated." );
+
+	public void Skip( int count ) => Take( count );
+
+	public byte[] Take( int count )
+	{
+		if ( count < 0 || count > data.Length - position )
+			throw new InvalidDataException( $"Save {block} block is truncated at offset {position} (needs {count} more bytes, {data.Length - position} remain)." );
+		var result = data.Slice( position, count ).ToArray();
+		position += count;
+		return result;
+	}
+
+	public uint U32() => BinaryPrimitives.ReadUInt32LittleEndian( Take( 4 ) );
+	public ushort U16() => BinaryPrimitives.ReadUInt16LittleEndian( Take( 2 ) );
+	public int I32() => BinaryPrimitives.ReadInt32LittleEndian( Take( 4 ) );
+	public long I64() => BinaryPrimitives.ReadInt64LittleEndian( Take( 8 ) );
+
+	public uint[] Words( int count )
+	{
+		var words = new uint[count];
+		for ( var index = 0; index < count; index++ )
+			words[index] = U32();
+		return words;
+	}
+
+	/// <summary>A <c>u32</c> byte count and that many bytes.</summary>
+	public byte[] Counted() => Take( checked((int)U32()) );
 }

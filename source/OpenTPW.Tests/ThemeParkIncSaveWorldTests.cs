@@ -317,7 +317,8 @@ public class ThemeParkIncSaveWorldTests
 		Damaged( "version", copy => copy[block.Offset] = 2 );
 		Damaged( "thing marker", copy => copy[world.Things[3].Offset + 9] ^= 0xFF );
 		Damaged( "model tag", copy => copy[world.Things[5].Offset + 12] ^= 0xFF );
-		Damaged( "unsupported model", copy => copy[world.Things[5].Offset + 4] = 18 );
+		Damaged( "unsupported model", copy => copy[world.Things[5].Offset + 4] = 24 );
+		Damaged( "model 18 without the challenge tag", copy => copy[world.Things[5].Offset + 4] = 18 );
 		Damaged( "list marker", copy => copy[world.ThingListOffset + 4] ^= 0xFF );
 		Damaged( "end marker", copy => copy[world.SpecialRidesOffset - 1] ^= 0xFF );
 		Damaged( "special rides count", copy => copy[world.SpecialRidesOffset + 2] = 1 );

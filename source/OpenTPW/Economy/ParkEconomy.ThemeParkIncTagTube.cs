@@ -57,9 +57,12 @@ public sealed partial class ParkEconomy
 	// nothing; the row is filed only when the body formatter (0x6365A0) succeeds with a text that is not empty (0x6363BC), which the plain body of every ported tag is
 	internal void FileThemeParkIncAdviceRow( ThemeParkIncAdviceBroadcast broadcast )
 	{
-		if ( ThemeParkIncTagLetter.Advice( broadcast, Turn ) is { } row )
+		if ( ThemeParkIncTagLetter.Advice( broadcast, Turn, TpiThingType ) is { } row )
 			FileThemeParkIncLetter( row );
 	}
+
+	/// <summary>The object type of a thing, null when no object has the thing id (the level sets it: <c>Level.AttachThemeParkIncMissionWorld</c>).</summary>
+	internal Func<ushort, int?>? TpiThingType { get; set; }
 
 	/// <summary>The tag thing's update, once per world pass (<c>0x635AB0</c>), not in a lost park.</summary>
 	// [BIN:TPI-EXE:0x63770E tag system update] the world pass's thing-class dispatch sends class 12 to 0x635AB0

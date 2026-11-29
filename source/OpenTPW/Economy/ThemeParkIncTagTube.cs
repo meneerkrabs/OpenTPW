@@ -54,6 +54,14 @@ public sealed class ThemeParkIncTagTubeRow
 	public int Date { get; internal set; }
 	/// <summary>A training letter's ability (the letter's <c>+0x28</c>, which its body names); 0 for the other letters.</summary>
 	public int Ability { get; internal set; }
+	/// <summary>
+	/// An advice row of body formatter 2 (<see cref="ThemeParkIncAdviceTag.ThingNameBody"/>): the type of its thing when the row was filed, whose name the body shows; 0 for the other rows, or
+	/// when the thing had no object then.
+	/// </summary>
+	// [BIN:TPI-EXE:0x6365EC thing name body] the formatter writes the thing's name (0x5E7C20 on the thing table 0xAA18B0's entry) into the row's body when it is filed, so the row keeps the name of the
+	// thing it was filed for even when that thing is later removed or its id reused. OpenTPW names an attraction after its type (it has no rename of its own) and composes the texts when the row
+	// is shown (ThemeParkIncTagTubeLetters): the type is what it keeps, and the name is the type's in the language selected when the row is shown
+	public int AdviceThingType { get; internal set; }
 	/// <summary><c>+0xE28</c>: flagged for deletion (deleted, expired or superseded); the list and the save skip it.</summary>
 	public bool Flagged { get; internal set; }
 
@@ -63,7 +71,8 @@ public sealed class ThemeParkIncTagTubeRow
 
 /// <summary>A saved tag tube row: the fields the serializer <c>0x6355D0</c> writes and the load reads back.</summary>
 public sealed record ThemeParkIncTagTubeRowSnapshot( int Tag, int Kind, ThemeParkIncLetterSource Source, int Argument, int Picture, int ExpiryUnits, bool Read, int Category, int GotoKind, int Key,
-	int GotoArgument, int Date, [property: System.Text.Json.Serialization.JsonIgnore( Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault )] int Ability = 0 );
+	int GotoArgument, int Date, [property: System.Text.Json.Serialization.JsonIgnore( Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault )] int Ability = 0,
+	[property: System.Text.Json.Serialization.JsonIgnore( Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault )] int AdviceThingType = 0 );
 
 /// <summary>The tag tube in a park save: its unflagged rows, newest first (the <c>SGAT</c> chunk's <c>numtags</c> and <c>MailMessage</c> records).</summary>
 public sealed record ThemeParkIncTagTubeSnapshot( ThemeParkIncTagTubeRowSnapshot[] Rows );
@@ -171,6 +180,14 @@ public sealed class ThemeParkIncTagTube
 	// [BIN:TPI-EXE:0x636C90 tube delete by tag] walks the list: +0 == tag, the word +0xE14 == key and +0xE28 == 0: +0xE28 = 1, this+0x825 = 1; any flagged: the window dirty (0x552CD0)
 	internal int DeleteTagged( int tag, ushort key ) => Flag( row => row.Tag == tag && (ushort)row.Key == key );
 
+	/// <summary>
+	/// The delete by tags and key (<c>0x636D10</c>): every unflagged row whose key is <paramref name="key"/> and whose tag is one of <paramref name="tags"/> is flagged; the next pass unlinks them. The
+	/// count flagged.
+	/// </summary>
+	// [BIN:TPI-EXE:0x636D10 tube delete by tags] (count, tags, key): walks the list: the word +0xE14 == key, +0 among the count tags and +0xE28 == 0: +0xE28 = 1, this+0x825 = 1; any flagged: the window
+	// dirty (0x552CD0)
+	internal int DeleteTagged( IReadOnlyCollection<int> tags, ushort key ) => Flag( row => (ushort)row.Key == key && tags.Contains( row.Tag ) );
+
 	/// <summary>The delete by key (<c>0x636B10</c>): every unflagged row whose key is <paramref name="key"/> (a removed thing) is flagged. The count flagged.</summary>
 	// [BIN:TPI-EXE:0x636B10 tube delete by key] walks the list: the word +0xE14 == key and +0xE28 == 0: +0xE28 = 1, this+0x825 = 1; any flagged: the window dirty (0x552CD0)
 	internal int DeleteKeyed( ushort key ) => Flag( row => (ushort)row.Key == key );
@@ -276,7 +293,7 @@ public sealed class ThemeParkIncTagTube
 	/// <summary>The saved rows: the unflagged ones, newest first (<c>0x6355D0</c> with flag 1).</summary>
 	// [BIN:TPI-EXE:0x6355D0 tube save] counts the rows with +0xE28 == 0 (numtags), then writes each of them (MailMessage, 0xE2C bytes) in list order
 	public ThemeParkIncTagTubeSnapshot Capture() => new( Listed.Select( row => new ThemeParkIncTagTubeRowSnapshot( row.Tag, row.Kind, row.Source, row.Argument, row.Picture, row.ExpiryUnits,
-		row.Read, row.Category, row.GotoKind, row.Key, row.GotoArgument, row.Date, row.Ability ) ).ToArray() );
+		row.Read, row.Category, row.GotoKind, row.Key, row.GotoArgument, row.Date, row.Ability, row.AdviceThingType ) ).ToArray() );
 
 	/// <summary>
 	/// The load (<c>0x6355D0</c> with flag 0): a new empty tube and counter, then each saved row appended in file order through the insert (its expiry restarts from <paramref name="turn"/>,
@@ -307,13 +324,16 @@ public sealed class ThemeParkIncTagTube
 				Key = saved.Key,
 				GotoArgument = saved.GotoArgument,
 				Date = saved.Date,
-				Ability = saved.Ability
+				Ability = saved.Ability,
+				AdviceThingType = saved.AdviceThingType
 			}, turn, load: true );
 	}
 
 	/// <summary>Whether a saved tube holds rows the ported letters can file.</summary>
 	public static bool IsValid( ThemeParkIncTagTubeSnapshot? snapshot ) => snapshot is { Rows: { } saved } && saved.All( row => row != null && Enum.IsDefined( row.Source )
 		&& row.Category is >= 0 and < Categories && row.ExpiryUnits is >= 0 and <= ushort.MaxValue && row.Picture is >= 0 and <= short.MaxValue && row.Date >= 0
+		&& row.AdviceThingType is >= 0 and <= ushort.MaxValue
+		&& (row.AdviceThingType == 0 || row.Source == ThemeParkIncLetterSource.Advice && ThemeParkIncAdviceTag.For( row.Argument ) is { Formatter: ThemeParkIncAdviceTag.ThingNameBody })
 		&& row.Source switch
 		{
 			ThemeParkIncLetterSource.Objective => row.Argument >= 0,

@@ -1190,8 +1190,15 @@ public sealed partial class ParkEconomy : IParkEconomy
 		if ( !item.BrokenStatePending )
 			return;
 		item.BrokenStatePending = false;
-		if ( item.StateWord.IsBroken )
-			Raise( ParkEventKind.RideEnteredBrokenState, 0, item.Id, item.InfoId );
+		if ( !item.StateWord.IsBroken )
+			return;
+		Raise( ParkEventKind.RideEnteredBrokenState, 0, item.Id, item.InfoId );
+		// [BIN:TPI-EXE:0x5E5160 set state] Theme Park Inc's SetState(1) and SetState(4) post the ride's message kind 7 and 8, which the mechanics' HQ and the advisor answer (ThemeParkIncRideStateAdvice).
+		// [BIN:TPI-EXE:0x5E5A2B condemned entry] SetState(4)'s only call is the state-0 handler 0x5E5960 (the update's state switch, table 0x5E5020: state 0 -> 0x5E4CCF, states 1, 2 and 4 -> 0x5E4F99),
+		// which enters 1 or 4 by the life byte; the other callers pass 0, 2, or the constructor's 3 or 0 (0x5DB7C1). So a ride enters 4 from state 0 only, never from 1, and publishing the entry
+		// from a state that is neither 1 nor 4 (HookStateWord) posts kind 8 on every SetState(4)
+		if ( Rules.ThemeParkInc )
+			ThemeParkIncRideStateAdvice( item, item.StateWord.Current );
 	}
 
 	/// <summary>Notes a change of the ride's state word for <see cref="PublishRideState"/>: only the entry into state 1 or 4.</summary>
@@ -1625,11 +1632,17 @@ public sealed partial class ParkEconomy : IParkEconomy
 			// only when the player closes the letter it leads to (0x649E92, LoseThemeParkIncPark)
 			if ( !Rules.ThemeParkInc )
 				HandleBankruptcyMessage();
-			else if ( !IsBankrupt )
+			else
+			{
+				// [BIN:TPI-EXE:0x71912A red six months advice] the dispatcher calls the event's listeners in ascending thing handle order, so the advisor (thing 3) hears it before the bank (thing 9):
+				// its handler's kind 0x13 case 2 (0x7190A0, byte table 0x7191FC) posts 0x71A930(0x66, locate 0, 0, variant -1, bypass 0, score -1) -> 0x718820, whatever the world state
+				PostThemeParkIncAdvice( 0x66 );
 				// [BIN:TPI-EXE:0x5C091F red-month notification] the bank's own handler receives the event value 2 and posts a type-25
 				// notification, which only the tag system consumes: one mail a month from the sixth on, carrying advice 0x1A2, unless the
 				// world state is already 4 (the park lost)
-				PostThemeParkIncMail( ThemeParkIncAdviceMail.RedSixMonths );
+				if ( !IsBankrupt )
+					PostThemeParkIncMail( ThemeParkIncAdviceMail.RedSixMonths );
+			}
 		}
 		if ( Rules.ThemeParkInc )
 		{

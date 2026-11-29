@@ -367,7 +367,10 @@ public partial class Level
 		{
 			if ( key > 0 || built.Contains( -key ) )
 				continue;
-			if ( Objects.Things is not { } pool || !pool.Occupy( -key, SaveThingModel.Attraction ) || !pool.Hold( -key ) )
+			// a native park file's pool already holds the thing in its saved slot (the World loader's, ThemeParkIncNativeLoadSemantics.RestorePool): it is only held
+			if ( Objects.Things is not { } pool
+				|| !(OriginalPark?.NativeFile != null && pool.IsUsed( -key ) ? pool.ModelOf( -key ) == SaveThingModel.Attraction : pool.Occupy( -key, SaveThingModel.Attraction ))
+				|| !(pool.IsHeld( -key ) || pool.Hold( -key )) )
 				throw new InvalidDataException( $"The Theme Park Inc save's object list names thing {-key}, which no object rebuilds and whose slot of the thing pool cannot be held." );
 		}
 	}

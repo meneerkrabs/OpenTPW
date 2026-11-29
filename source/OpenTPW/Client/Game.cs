@@ -394,7 +394,10 @@ internal static class Game
 			if ( Environment.GetEnvironmentVariable( "OPENTPW_SILENT" ) != "1" || Environment.GetEnvironmentVariable( "OPENTPW_OFFSCREEN" ) != "1" )
 				throw new ArgumentException( "--load-native-tpi-park is a developer smoke: run it with OPENTPW_SILENT=1 and OPENTPW_OFFSCREEN=1." );
 			ThemeParkIncNativeParkFile.RequestedPath = Path.GetFullPath( nativePark );
+			ThemeParkIncNativeParkFile.SavePath = GetOption( args, "--save-native-tpi-park", "a new native park file to write the loaded park to" ) is { } nativeSave ? Path.GetFullPath( nativeSave ) : null;
 		}
+		else if ( args.Contains( "--save-native-tpi-park" ) )
+			throw new ArgumentException( "--save-native-tpi-park writes back a park loaded with --load-native-tpi-park." );
 		var tpiRestartPhase = GetOption( args, "--debug-tpi-restart-smoke", "'capture' or 'restore'" );
 		if ( sliceSmoke && !GameEditions.IsThemeParkInc )
 			throw new ArgumentException( "--tpi-smoke-test drives the experimental Theme Park Inc slice: start it with --load-original-level and Theme Park Inc data (docs/THEME-PARK-INC.md)." );
@@ -1288,6 +1291,9 @@ internal static class Game
 			: originalLevelIndex >= 0
 			? flow.StartLevel( args[originalLevelIndex + 1], original: true, developerPanels: !GameEditions.IsThemeParkInc, playerSave: ReadPlayerSave( args ) )
 			: flow.StartLevel( "jungle", original: false, developerPanels: true );
+		// the developer path's round trip (docs/reverse/TPI-PARK-WRITER.md, "N2"): the native park, built and before its first tick, written back as a native file
+		if ( ThemeParkIncNativeParkFile.SavePath != null )
+			ThemeParkIncNativeParkFile.WriteRequested( level );
 
 		if ( sliceSmoke || tpiRestartPhase == "capture" )
 		{

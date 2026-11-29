@@ -82,7 +82,10 @@ public sealed partial class ThemeParkIncStaffWorld
 		banks?.BankCount( SpriteTypeOf( member ) ) is > 0 and var count ? (int)((member.SpriteDraw >> 2) % (uint)count) & 0xFF : 0;
 
 	/// <summary>The sprite bank family of a member's role: the entertainers' (category 8, the level's theme folder), the handymen's (category 9), the mechanics' (category 0xA), the guards' (category 0xB), the researchers' (category 0xC, <c>0x6902F0(0xC)</c>) or the gardeners' (category 0x12, <c>Generic\Gardeners</c>).</summary>
-	internal static StaffType SpriteTypeOf( ThemeParkIncStaffMember member ) => member.Role switch
+	internal static StaffType SpriteTypeOf( ThemeParkIncStaffMember member ) => SpriteTypeOf( member.Role );
+
+	/// <summary>The sprite bank family of a role (<see cref="SpriteTypeOf(ThemeParkIncStaffMember)"/>), which a candidate's sprite byte is reduced by too.</summary>
+	internal static StaffType SpriteTypeOf( ThemeParkIncStaffRole role ) => role switch
 	{
 		ThemeParkIncStaffRole.Entertainer => StaffType.Entertainer,
 		ThemeParkIncStaffRole.Guard => StaffType.Guard,

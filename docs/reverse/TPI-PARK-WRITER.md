@@ -5,8 +5,9 @@ natively (user decisions D1 (a), 2026-11-24, and D-W1 (a), 2026-11-25: strictly 
 Static research only, on the no-CD `Game.exe` (SHA-256 `77ea0c41…`); the original was not run. The one Theme Park Inc park
 file that exists, the Science `PreBuilt/prebuilt.TPWS`, is read at test time from the user's own CD data and never committed.
 
-Status: **phase N1, container and pass-through** (November 29, 2026). Every block is carried; nothing in the game calls the
-writer yet. The container format is in [SAVE-CONTAINER.md](../SAVE-CONTAINER.md), the payload layout in
+Status: **phase N2, native loader part 1: the world scalars and the load semantics** (November 29, 2026), on top of phase N1
+(container and pass-through). A developer path loads the Science park from a native file and writes it back; nothing in the
+normal game calls the writer yet. The container format is in [SAVE-CONTAINER.md](../SAVE-CONTAINER.md), the payload layout in
 [THEME-PARK-INC.md](../THEME-PARK-INC.md#theme-park-inc-park-save-layout).
 
 ## 1. The save path
@@ -17,7 +18,7 @@ writer yet. The container format is in [SAVE-CONTAINER.md](../SAVE-CONTAINER.md)
 | Magic | `0x43EE96`: the u32 500 at `0x93A544` | `SaveContainerFields.WriterMagic`; a Theme Park Inc container must carry it |
 | Version block | `0x43EA60`: `fopen("data\Ver.txt", "rb")`, `fgets(buffer, 0x80)`; `u8 1`, `u32 strlen + 1`, the line and its NUL, or `u8 0` alone when the file does not open | `ThemeParkIncVersionBlock` (`Text` null for the one-byte form); `ThemeParkIncVersionBlock.FromVersionFile` reads the line as `fgets` does |
 | Header | `0x440A20`: language byte, 0x500-byte banner from `0xA0B7FC`, 0x100-byte block with the 8 words at `0xAD3F24`, `htonl(0x01221985)`, online flag `arg != 0` | shared with tp.exe's header writer |
-| Pre-save hooks | `0x64E160` (pending thing destructions), `0x41B8D0` (clock snapshot) | not modelled in N1 (N2, load semantics) |
+| Pre-save hooks | `0x64E160` (pending thing destructions), `0x41B8D0` (clock snapshot), run by `0x441F50` | `ThemeParkIncNativeLoadSemantics.FlushBeforeSave`, `SnapshotClock` (section 8) |
 | Payload | `0x441060` into a memory file | `ThemeParkIncSavePayload.Write` |
 | Compress | `0x7CFF80` → `0x7F9170`: zlib 1.1.3 `deflateInit2(-1, 8, 15, 9, 0)`, one `deflate(Z_FINISH)`; header `BILZ`, source length, compressed length + 0x1C, 15, 9, 0, 0 | `ClassicZlibDeflater` (shared) |
 
@@ -137,11 +138,141 @@ differing byte inside raw runs, and takes a mask predicate for the T1 masks (`0x
   installation's `Ver.txt` gives the prebuilt's version line; the field map covers the prebuilt and a written copy differs in
   no field; the prebuilt with its challenge system saved as model 18 reads, writes back and imports.
 
+`ThemeParkIncNativeParkTests` (phase N2, section 8): without original data, the Theme Park Inc pool's 10249 slots and classes up to 23, the load's file order and ascending free list,
+and the save's flush; with `OPENTPW_TPI_PATH`, the prebuilt's scalars as loaded, T1, T3, T2, the load path's other steps, and the refusals (a person, a world state, a gate word, a
+calendar, a flag byte, a changed thing list, pending destructions, a candidate's draw without a bank count).
+
 The private Theme Park World corpus (`OPENTPW_TPWS_SAVES`) holds no Theme Park Inc save, so the prebuilt is the only native
 witness.
 
 ## 7. Next phases
 
-N2 imports and exports the world scalars and the load semantics (the free-list rebuild, the pre-save hooks, the constructor
-defaults); N3 the singletons; N4 objects, cells and the message centre; N5 the park analyser; N6 staff and N7 guests (after
+N2 is section 8. N3 the singletons; N4 objects, cells and the message centre; N5 the park analyser; N6 staff and N7 guests (after
 the navigator port of D-W1); N8 the engine blocks (D-W2); N9 the zone switch uses the writer.
+
+## 8. Phase N2: the native loader, part 1
+
+Phase N2 loads a native park file's world scalars and the economy families that have a live counterpart, writes them back from live state, and ports the load and save semantics the
+original applies around its payload. It has three layers:
+
+- `ThemeParkIncNativeLoadSemantics`: the save's two hooks, the thing pool of a load, and the live state a native load leaves different from the park that was saved. The loader and the
+  continuation oracle's reference both use it.
+- `ThemeParkIncNativePark.Import` and `Export`: the families of the economy (below). `ParkEconomyRuntime.ForThemeParkIncNativePark` builds the Theme Park Inc economy as the default start
+  does, then imports the file.
+- The developer path `--load-native-tpi-park <file>` (silent, offscreen only): the Science park comes from the file through the import the prebuilt already uses (objects, object list,
+  special rides, research, current obstacle), its economy through `ForThemeParkIncNativePark` and its thing pool through the World loader's rebuild. `--save-native-tpi-park <file>`
+  writes the built park back before its first tick (`Level.WriteNativeThemeParkIncPark`). The new-career Science start is unchanged (user decision D-W3: after N5), so no determinism pin
+  moves.
+
+### 8.1 The thing pool (R-W1)
+
+| Step | Address | OpenTPW |
+| --- | --- | --- |
+| Pool init | `0x648DF0`: slots of 0x14 bytes from `0xAA18C4` (id 1) to `0xAD3964` (id `0x2809` = 10249); thing pointer, links and free link cleared; free list ascending from slot 1 | `ThingPool.ThemeParkIncCapacity` = 10249 (Theme Park World keeps 10239); `ThingPool.Slots` |
+| Load start | the World loader calls the pool init first (`0x64BC21`); the load path `0x43F370` also runs it before the payload (`0x43F68A`) | `ThemeParkIncNativeLoadSemantics.RestorePool` empties the pool |
+| Used list | `Used Thing Head` becomes the head (`0x64C623`); each node's older link `+8` is the saved next (`0x64C6CE`), its newer link `+0xC` the previous node (`0x64C6E2`) | the file's order, its head first (`ThingPool.Restore`) |
+| Free list | after `ENOD`, `0x64D759`..`0x64D790`: each slot's free link cleared, and each slot without a thing pointer appended | ascending, the unused slots |
+| Classes | the loader's table `0x64D7E0` builds 1 and 3 to 23; the update dispatch `0x6375E0` runs to class `0x16` | a Theme Park Inc pool takes models 21 (`OBJH`), 22 (`CUTS`) and 23 (`TRNR`): `SaveThingModel.ThemeParkIncObjh`, `ThemeParkIncCuts`, `ThemeParkIncTrnr` |
+
+**The loader runs no class constructor.** Each case of `0x64D7E0` allocates the body from the game's pool allocator (`0x638120` → `0x7CA490` → `0x7CA070`, which does not clear the
+block), stores the class byte and the id (`0x637210`), runs only the sub-object constructors listed below and a few stores, then the class's serializer with mode 0:
+
+| Model | Case | Size | Set before the serializer |
+| --- | --- | ---: | --- |
+| 1 guest | `0x64CB89` | | `0x64DF50` (the thought object `0x638410` at `+0x44`, the navigator `0x63ED10` at `+0xEC`), a sub-array through `0x418F20` |
+| 3 attraction | `0x64CC9D` | | nothing |
+| 4..8, 20 staff | `0x64C785`.. | | `0x64DF80` (as the guest's, plus `+0x208 = 0` and more) |
+| 9 staff HQ | `0x64CD3E` | | two arrays through `0x418F20`, `0x6394A0` |
+| 10 mechanic HQ | `0x64CE07` | 0x18 | nothing |
+| 13 park analyser | `0x64CF8E` | 0x22878 | `0x5AC9B0`, three arrays, eight lists (`0x650A80`, `0x650950`, `0x650AB0`..`0x650B30`) |
+| 14 research lab | `0x64D21D` | 0x2508 | four arrays |
+| 15 weather | `0x64D31D` | | `0x6430E0` twice |
+| 16 bank | `0x64D3CA` | 0x130 | nothing |
+| 17 UI receiver | `0x64D441` | 0x14 | nothing |
+| 18, 19 challenge system | `0x64D4AF` | | `0x5C21A0` |
+| 21 `OBJH` | `0x64D583` | 0x1C | nothing |
+| 22 `CUTS` | `0x64D5F7` | 0x30 | `+0x28 = 0`, `0xA9D230 = 0` |
+| 23 `TRNR` | `0x64D687` | 0x18 | `+0x14 = 3` |
+
+So a member that is neither saved nor set there has **no defined load value**: it keeps whatever the allocator's block held before. Plan section 2.3 assumed the constructors' values; that
+holds for no thing of a native load. For the families of N2 nothing the simulation reads is left so: the mechanic HQ, UI receiver, `OBJH` and `TRNR` bodies are their saved members, the
+bank's are all saved, and the mission controller's and the cutscene thing's restores already follow the stores above (`ThemeParkIncMissionController.Restore`,
+`ThemeParkIncCutscene.Restore`). The other families meet the question in their phases (open question 1 below).
+
+**No draw.** A direct-call scan (depth 6, indirect calls not followed) from the World loader `0x64BC00`, the allocator, every sub-object constructor above and the serializers of
+N2's families reaches neither the world generator `0x6493E0` nor the C runtime's `rand` `0x870D38`, except through the map serializer's save branch `0x67F970`, which the load branch does
+not call (plan section 7.1). The scan finds the opening pool's draws (`0x631F30` → `0x6302C0`), so it does find draws where they are.
+
+### 8.2 The save hooks
+
+- **Flush** (`0x64E160`, through `0x441F50` from the save entry `0x43EE20`): while the queue `0xAD3DCC` (count `0xAD3DD4`) holds an id, its head is taken, the slot leaves the used list and
+  becomes the head of the free list, and the thing is deleted (`0x638160`). Requests are pushed at the head (`0x650990`), so the last request goes first, as at the turn's end
+  (`0x649F2F`). `ThemeParkIncNativeLoadSemantics.FlushBeforeSave` is `ThingPool.DestroyQueued`; the writer refuses a pool that still holds requests.
+- **Clock snapshot** (`0x41B8D0`): see section 8.4. OpenTPW keeps no counterpart of the clock's counters, so `SnapshotClock` stores nothing yet and the Clock block stays carried (N8).
+
+### 8.3 The families N2 reads and writes
+
+| Family | Original | Live state | Load semantics |
+| --- | --- | --- | --- |
+| `mGameTick` | world `+0x1EAB40` (`0x64A4D3`) | `ParkEconomy.StartAtOriginalTurn` | the clock at the turn's first tick; the file keeps whole turns |
+| `mRandomSeed` | the world generator `0x6493E0`'s whole state | `ParkEconomy.World` | as saved |
+| `mParkClosed` | world `+0x1EAB44`; the constructor writes 1 (`0x6475AD`) | `ParkEconomy.IsParkOpen` (`RestoreNativeParkGate`) | as saved; no opening event, and the park does not open when guests attach |
+| `mWorldState` | world `+0x1EAB78`; after the load, 4 clears `0x9D6FF8` and anything else sets it (`0x64D7AB`, `0x68E200`/`0x68E220`) | — | only 0 loads in N2 |
+| Calendar | constructor `0x607E90`: start 2000-01-01, `mSessionStart` the local time, month 0, day -1, year 0, rate 15000; the step `0x6083D0` stores the turn's date | derived from the turn | the start and rate must be the constructor's; the caches must be the turn's date, or the constructor's at turn 0 (a pending first day); `mSessionStart` is carried, as only the constructor writes it |
+| Bank (`KNAB`) | `0x5BFD50`, the Theme Park World layout | the ledger, fee, loans and bank words (`OriginalEconomyImport.ImportBank`, `OriginalParkExport.WriteBank`) | the ledger restarts at the balance (the bank keeps no month history; the analyser's finance rings are N5) |
+| Staff pool | `0x6308A0` / `0x62F980` | `ThemeParkIncStaff` (`ThemeParkIncNativePool`) | candidates numbered 1 upwards in slot order (OpenTPW's ids have no native home); a candidate's sprite byte becomes the draw `byte << 2`, which reduces to it; the people-in-category words are kept as they are (the prebuilt's are `0xCDCDCDCD`: its park maximum check never ran) |
+| Empty pool slots | expiry and eviction clear the valid byte only (`0x631B85`); a completed placement clears the being-placed byte, then the valid byte (`0x6319E0`) | `ThemeParkIncStaff.VacatedAt`: the candidate that left, or the stale record a load brought; not part of OpenTPW's own save | a native save writes the record the slot still holds |
+| `OBJH` | `0x5F03C0`: `mCutsceneObject` (u16, `+0x18`), `mCutsceneState` (u32, `+0x14`) | `ThemeParkIncMissionController` | its restore sets `+0x1B = 0`, `+0x1A = 1` |
+| `CUTS` | `0x5D0160`: the thing base and `0xA9D230` | `ThemeParkIncCutscene` | the load clears `0xA9D230` and `+0x28` |
+| Mechanic HQ | `0x5DA990`: `mNextObject` (u16, `+0x14`) | `ParkEconomy.MechanicCursor` (a thing without an object as its negated id until the level links it) | as saved |
+| Special rides | `0x6244B0` | `ThemeParkIncSpecialRides` (the level imports them with the objects) | as saved; a headless economy carries them |
+
+A park file holding a person (models 1, 4 to 8, 20) is refused: the person serializer is phases N6 and N7. Everything else is carried from the file the park was loaded from: the object
+controls (research is imported by the level, built counts and placement counts have no live counterpart yet), the arrival block, the visitors to date (a level may pass the guest
+simulation's count), the map, every other thing's body, the message centre and the engine blocks. The writer refuses a park whose thing list differs from the file's.
+
+**The control manager's search key.** `mPreviousSearchKey` (`+0x151C`, with the cached record `+0x1520`) is a lookup cache of the 63 call sites of `0x5CFCF0`, `0x5CFD70`, `0x5CFE10`
+and `0x5CFEB0`. The load half clears both (`0x5CFC04`, `0x5CFC0A`), and the post-load fix-up `0x43F900` calls `0x5CFEB0`, which walks every object type of the info table `0xA09AC8`, adds
+a control record for a type without one (none for the prebuilt: its 87 records cover the Science catalogue's 79 types) and leaves the key at the last type it found. So no original
+load-then-save writes the prebuilt's 1414 back. N2 carries the file's word; T1 masks it (open question 2).
+
+### 8.4 The timer words (R-W5)
+
+- **Clock** (`0xA03BC0`, block 6): two millisecond counters of real time (`0x7CCB50`). The first (`+0x28`..`+0x4C`) is scaled by a rate (`+0x20`); the second is the sub-object at `+0x50`.
+  The snapshot `0x41B8D0` stores counter plus offset into `+0x4C` and `+0x74`; the block writes those two words; the load reads them back and `0x41B900` turns them into offsets from the
+  current counters again, so the game clock continues from the saved value. `0x41B760` is the clock's current value.
+- **VanillaTime** (`0xA03C50`, block 7): the real-time counter plus an offset; the save writes `now + offset` (`0x41BE70`), the load stores `saved - now` (`0x41BEC0`).
+- **GameSystem** (block 8, `0x6A2160`/`0x6A2390`): the fixed-step scheduler of the main loop `0x6A4FD0`. `0xB8B49C` is the clock's value at the frame; `0xB8BB0C` the time of the last
+  31 ms step (catch-up capped at 2000 ms); `0xB8AC38` the step counter; every second step `0xB8B5AC` takes the step's time (the ride and script updates `0x6B25F0`, `0x4E3A70`); every
+  eighth step `0xB8B844` does (the world update `0x649450`). `0xB8B4A0` is cleared at two resets and otherwise only loaded. The block writes the five globals raw, then four derived
+  words: an uninitialised stack word, and `0xB8BB0C`, `0xB8B5AC` and `0xB8B844` less `0xB8B49C`. The load reads all nine and then rebases the three timestamps on the current
+  `0xB8B49C` (`0x6A2524`..`0x6A254A`), so their raw words and the stack word are never used.
+- **`mSessionStart`**: see the calendar above; it is a wall-clock time that only the constructor writes, so carrying it is exact.
+- **RSSE deadlines** against the Clock: not re-read in N2 (plan, the Theme Park World finding); phase N8.
+
+### 8.5 Oracles
+
+- **T1** (`ThePrebuiltLoadedAndWrittenFromLiveStateIsThePrebuilt`, and the developer path): the prebuilt loaded into a live economy and written from it is the prebuilt, byte for byte,
+  with one masked field (the search key, carried). Through the developer path the whole park (level, objects, pool, economy) written back is the prebuilt file, 37,718 bytes.
+- **T3**: a park played 120 turns, written, loaded and written again is the same.
+- **T2** (economy-only): the prebuilt loaded and played 900 turns, saved and loaded natively, against a reference built from the played park in memory with
+  `ThemeParkIncNativeLoadSemantics.ApplyToEconomy`; the two economies' saves are equal at the load and for 600 turns after it. The played park's emptied pool slots are written as the
+  candidates that left them.
+- **T4** (`tools/tpi-layouts/blocks.py`): the staff pool, control manager, calendar and special-ride serializers run load then save in the original's code, on distinct bytes and on a
+  file the developer path wrote; the save gives the record back, except the control manager's search key, which the load clears.
+
+### 8.6 Seams for other branches
+
+- `IThemeParkIncNativeLoadSteps`: `BeforePayload` (the advisor's scan statics, advisor P3, start at 0 in a native load) and `AfterPayload` (the post-load fix-ups `0x43F900`, advisor P5)
+  are called by `ThemeParkIncNativePark.Import` at the original's points.
+- The navigator's re-route on load (`0x609B55`, NV5's `ThemeParkIncNativeWalk.LoadAll`, decision N-1) runs per person after the map load; N2 has no call site, because a file with a person
+  is refused until N6 and N7.
+
+### 8.7 Open questions
+
+1. A loaded thing's members that are neither saved nor set by the loader's case keep the allocator's old contents in the original (section 8.1). Which value should OpenTPW's loader give
+   them when a later family's simulation reads one: the class constructor's (the plan's assumption), or one the user chooses? None arises in N2.
+2. `mPreviousSearchKey` moves with every control lookup. An exact writer needs the key ported at the 63 lookups (with the info table's order for the post-load walk); until then (N4) it is
+   carried.
+3. The pool's empty slots are written exactly within a session; OpenTPW's own JSON save does not keep their records (so the pins do not move), so a park continued from it writes the file's
+   record for them.

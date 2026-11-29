@@ -238,6 +238,11 @@ combines with `--tpi-smoke-test`. A Science save records the setting, and a save
 navigator ported so far (its edge test; [TPI-NAVIGATOR.md](reverse/TPI-NAVIGATOR.md)). It combines with `--tpi-smoke-test` and `--tpi-native-guests`. A Science save records the
 setting, and a save made with the other setting is refused ([PARK-SAVES.md](PARK-SAVES.md#experimental-science-continuation-on-desktop)).
 
+`--load-native-tpi-park <file>` is a developer path of the native park writer, refused unless `OPENTPW_SILENT=1` and `OPENTPW_OFFSCREEN=1` are set: Science loads from the given
+native park file (`.TPWS`) through the native loader of phase N2 instead of the prebuilt, with its turn, world generator, bank, staff pool and thing pool as the file has them.
+`--save-native-tpi-park <new file>` writes the built park back as a native file before its first tick; given the prebuilt, it writes the prebuilt's bytes
+([TPI-PARK-WRITER.md](reverse/TPI-PARK-WRITER.md#8-phase-n2-the-native-loader-part-1)).
+
 To verify Science continuation across a process restart, use the same fresh, dedicated `OPENTPW_SAVE_DIR`
 for both runs, with `OPENTPW_SILENT=1 OPENTPW_OFFSCREEN=1` for an automated run. Run Science with `--load-original-level science --debug-tpi-restart-smoke capture`, then
 start a second process with `--front-end --debug-tpi-restart-smoke restore` and the same game data. The first

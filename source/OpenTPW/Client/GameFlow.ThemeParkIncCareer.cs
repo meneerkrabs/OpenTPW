@@ -107,7 +107,7 @@ internal sealed partial class GameFlow
 	/// Clears the new-career flag of a player file OpenTPW wrote before zone switching, once, when a Science file exists: OpenTPW never cleared the flag before, so its old player files say
 	/// "new" although their career has a Science park, which the screen-9 decision would replace with the prebuilt park. The original never writes that state (the flag is cleared at the first
 	/// world build, before any leave saves), and from zone switching on OpenTPW does not either: a player file with the flag set and a Science file is always an old one. The next leave writes the
-	/// cleared flag, so this runs once per player file.
+	/// cleared flag, so this runs once per player file. Enter Game without a player file beside a Science file (a save from before the player file) applies it to its new career too.
 	/// </summary>
 	// Lead decision (zone switching plan P1, 2026-11-29): a one-time repair of OpenTPW's own pre-P1 player files, not a port; the player file's format is unchanged
 	internal static bool MigrateThemeParkIncNewCareer( ThemeParkIncCareer career )
@@ -115,7 +115,7 @@ internal sealed partial class GameFlow
 		if ( !career.NewCareer || ThemeParkIncZoneReadPath( "science" ) is not { } science )
 			return false;
 		career.ClearNewCareer();
-		Log.Info( $"Theme Park Inc player file from before zone switching: its new-career flag is cleared once, so its Science park ({science}) continues instead of the prebuilt park." );
+		Log.Info( $"Theme Park Inc career from before zone switching: its new-career flag is cleared once, so its Science park ({science}) continues instead of the prebuilt park." );
 		return true;
 	}
 

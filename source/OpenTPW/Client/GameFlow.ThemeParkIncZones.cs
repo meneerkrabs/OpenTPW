@@ -48,15 +48,40 @@ internal sealed partial class GameFlow
 		}
 		var name = ThemeParkIncCareer.ZoneNames[target];
 		Log.Trace( $"Theme Park Inc zone change: {level.LevelName} to {name}." );
-		QueueLevel( name, () => SwitchThemeParkIncZone( name, career ) );
+		Action transition = () => SwitchThemeParkIncZone( name, career, level );
+		QueueLevel( name, transition );
+		incZoneSwitchTransition = transition;
 	}
 
-	/// <summary>Performs a queued zone change: the leave (its save and tear-down) and the target's build, with the career the departing park had (the original's career is one global).</summary>
-	private void SwitchThemeParkIncZone( string zone, ThemeParkIncCareer career )
+	/// <summary>The queued zone change's transition, until it runs or another queued transition replaces it (which ends the change: <see cref="QueueLevel"/>).</summary>
+	private Action? incZoneSwitchTransition;
+
+	/// <summary>A queued transition replaces <paramref name="replaced"/>: a zone change waiting in it will not run, so the state returns to 0.</summary>
+	private void EndReplacedThemeParkIncZoneSwitch( Action? replaced )
 	{
+		if ( replaced == null || !ReferenceEquals( replaced, incZoneSwitchTransition ) )
+			return;
+		incZoneSwitchTransition = null;
+		incZoneSwitch?.Built();
+	}
+
+	/// <summary>
+	/// Performs a queued zone change: the leave (its save and tear-down) and the target's build, with the career the departing park had (the original's career is one global). Nothing when the
+	/// departing park is no longer the running one. A refusal before the leave (a zone file that cannot be read) keeps the park running and tells the player.
+	/// </summary>
+	private void SwitchThemeParkIncZone( string zone, ThemeParkIncCareer career, Level departing )
+	{
+		incZoneSwitchTransition = null;
 		try
 		{
+			if ( !ReferenceEquals( Level, departing ) )
+				return;
 			BuildThemeParkIncZone( zone, career );
+		}
+		catch ( ThemeParkIncZoneRefusedException refused )
+		{
+			Log.Warning( refused.Message );
+			IncHud?.ShowZoneFileRefused( refused.Message );
 		}
 		finally
 		{
@@ -64,29 +89,47 @@ internal sealed partial class GameFlow
 		}
 	}
 
+	/// <summary>A zone build refused before anything changed (or, after the leave, without touching the zone's file): <see cref="Exception.Message"/> is what the player is told.</summary>
+	internal sealed class ThemeParkIncZoneRefusedException( string message, Exception inner ) : Exception( message, inner );
+
 	/// <summary>Enter Game: the zone's park is built with the player's career (the player file's, or a new one), as a zone change builds it.</summary>
 	// [BIN:TPI-EXE:0x56AB40 enter game] the panel selects the player, which loads the player's global save, and changes to the zone (0x56AC03: 0x6A26B0(zone, 1))
 	private void EnterThemeParkIncZone( string zone )
 	{
 		var frontEnd = IncFrontEnd;
-		ThemeParkIncCareer? career;
-		try { career = LoadThemeParkIncPlayerCareer( zone ); }
-		catch ( Exception error ) when ( error is IOException or InvalidDataException or UnauthorizedAccessException or NotSupportedException )
+		try
 		{
-			if ( frontEnd == null )
+			var (career, keepFileCareer) = ThemeParkIncEnterGameCareer( zone );
+			BuildThemeParkIncZone( zone, career, keepFileCareer );
+		}
+		catch ( Exception error ) when ( error is ThemeParkIncZoneRefusedException or IOException or InvalidDataException or UnauthorizedAccessException or NotSupportedException )
+		{
+			if ( frontEnd == null || !ReferenceEquals( IncFrontEnd, frontEnd ) )
 				throw;
 			frontEnd.ShowLoadFailure( error.Message );
-			return;
 		}
-		BuildThemeParkIncZone( zone, career ?? NewThemeParkIncCareer( zone ) );
 	}
 
 	/// <summary>
-	/// The command line's Theme Park Inc zone (<c>--load-original-level</c>): built as Enter Game builds it, with a new career (the command line does not read the player file).
+	/// Enter Game's career: the player file's; else a new one. A Science file without a player file (a Science save from before the player file, November 21, 2026) is a resumed career: the new
+	/// career's flag is cleared (<see cref="MigrateThemeParkIncNewCareer"/>), and <c>KeepFileCareer</c> says the zone file's park keeps the career its save holds, as Load A Game keeps it without a
+	/// player file.
+	/// </summary>
+	internal (ThemeParkIncCareer Career, bool KeepFileCareer) ThemeParkIncEnterGameCareer( string zone )
+	{
+		if ( LoadThemeParkIncPlayerCareer( zone ) is { } career )
+			return (career, false);
+		var fresh = NewThemeParkIncCareer( zone );
+		return (fresh, MigrateThemeParkIncNewCareer( fresh ));
+	}
+
+	/// <summary>
+	/// The command line's Theme Park Inc zone (<c>--load-original-level</c>, viewer and capture runs too): built as Enter Game builds it, with a new career and without step a, so the command line
+	/// never reads, builds or moves a zone file of the save folder.
 	/// </summary>
 	internal Level StartThemeParkIncLevel( string zone )
 	{
-		BuildThemeParkIncZone( zone, NewThemeParkIncCareer( zone ) );
+		BuildThemeParkIncZone( zone, NewThemeParkIncCareer( zone ), readParkFile: false );
 		return Level ?? throw new InvalidOperationException( $"The Theme Park Inc {zone} zone was not built." );
 	}
 
@@ -96,30 +139,52 @@ internal sealed partial class GameFlow
 
 	/// <summary>
 	/// The leave and screen 9 for <paramref name="zone"/>: the running park is saved and torn down (nothing from the Personnel File), then the decision chooses the world: the zone's file when it
-	/// loads (the park continues as saved, with <paramref name="career"/>), the prebuilt Science park for a new career, or the fresh build (today's level without the prebuilt park). The
-	/// career's new-career flag is cleared at every build in between. The level becomes the zone (<c>0x42A360</c>, the career's <c>ChangeTheme 0x74F330</c>) as it is built.
+	/// loads (the park continues as saved, with <paramref name="career"/>, or with the career its save holds when <paramref name="keepFileCareer"/> is set), the prebuilt Science park for a new
+	/// career, or the fresh build (today's level without the prebuilt park). The career's new-career flag is cleared at every build in between. The level becomes the zone (<c>0x42A360</c>, the
+	/// career's <c>ChangeTheme 0x74F330</c>) as it is built.
 	/// </summary>
-	private void BuildThemeParkIncZone( string zone, ThemeParkIncCareer career )
+	/// <remarks>
+	/// The zone file is read and checked before the leave: a file that exists but cannot be read refuses the build (<see cref="ThemeParkIncZoneRefusedException"/>) with nothing changed, and a
+	/// refused file is moved aside (<see cref="ReadThemeParkIncZoneFileForBuild"/>). With no park running (Enter Game) the file's park is built before anything is retired too; a running park's
+	/// leave saves before the career becomes the target zone's (0x744E10 before 0x42A360), so a zone change builds it after the leave, and a failure there returns to the Personnel File with the
+	/// zone's file untouched.
+	/// </remarks>
+	private void BuildThemeParkIncZone( string zone, ThemeParkIncCareer career, bool keepFileCareer = false, bool readParkFile = true )
 	{
 		var index = ThemeParkIncZoneIndex( zone );
 		if ( index < 0 || index >= ThemeParkIncZoneSlots.Zones.Count )
 			throw new ArgumentException( $"'{zone}' is not a Theme Park Inc park zone.", nameof( zone ) );
+		string? refusal = null;
+		var file = readParkFile ? ReadThemeParkIncZoneFileForBuild( zone, out refusal ) : null;
+		Action<ParkEconomy> attach = keepFileCareer ? KeepThemeParkIncFileCareer : economy => economy.AttachThemeParkIncCareer( career );
+		ThemeParkIncZoneCandidate? candidate = null;
+		if ( file != null && Level == null )
+			candidate = PrepareThemeParkIncZoneFileForBuild( zone, file, attach );
 		// screen 11 (0x6A47B0): the leave's save (SaveThemeParkIncOnLeave, inside the tear-down), then the tear-down
 		TearDown();
 		// [EXT:extensions-apply-at-load] extension choices made in the park just left apply to the zone this builds, as StartLevel applies them
 		ApplyPendingExtensions();
-		ThemeParkIncZoneCandidate? candidate = null;
-		ParkResumeSnapshot? snapshot = null;
-		string? refusal = null;
-		// OpenTPW runs only the normal mode 0 (0x6A49BF sets it for a zone change): online, mode 2 and the coaster editor are not ported
-		var build = ThemeParkIncZoneSwitch.Decide( ThemeParkIncZoneSwitch.ModeNormal, index, career.NewCareer,
-			loadParkFile: () => (candidate = TryPrepareThemeParkIncZoneFile( zone, career, out snapshot, out refusal )) != null,
-			loadPrebuilt: OriginalPark.HasThemeParkIncPrebuilt,
-			clearNewCareer: career.ClearNewCareer );
+		ThemeParkIncZoneBuild build;
+		try
+		{
+			// OpenTPW runs only the normal mode 0 (0x6A49BF sets it for a zone change): online, mode 2 and the coaster editor are not ported
+			build = ThemeParkIncZoneSwitch.Decide( ThemeParkIncZoneSwitch.ModeNormal, index, career.NewCareer,
+				loadParkFile: () => file != null && (candidate ??= PrepareThemeParkIncZoneFileForBuild( zone, file, attach )) != null,
+				loadPrebuilt: OriginalPark.HasThemeParkIncPrebuilt,
+				clearNewCareer: career.ClearNewCareer );
+		}
+		catch ( ThemeParkIncZoneRefusedException refused )
+		{
+			// the departing park is gone: the Personnel File says why, and no park is running whose leave could write over the zone's file
+			Log.Warning( refused.Message );
+			ShowThemeParkIncFrontEnd();
+			IncFrontEnd?.ShowLoadFailure( refused.Message );
+			return;
+		}
 		Log.Trace( $"Theme Park Inc {zone} world: {build.Source} (park file {(build.ParkFileLoaded ? "loaded" : "not loaded")}, new career {(build.NewCareerCleared ? "cleared" : "no")})." );
 		if ( build.Source == ThemeParkIncZoneSource.ParkFile )
 		{
-			EnterThemeParkIncZoneFile( candidate!, snapshot!, replacing: false );
+			EnterThemeParkIncZoneFile( candidate!, file!.Snapshot, replacing: false );
 			return;
 		}
 		if ( candidate != null )
@@ -132,34 +197,64 @@ internal sealed partial class GameFlow
 			IncHud?.ShowZoneFileRefused( refusal );
 	}
 
-	/// <summary>
-	/// Step a of the decision: the zone's file built into a park with <paramref name="career"/>, or null when there is none or its load fails (the original goes on to the fresh build then).
-	/// A file that cannot be read is passed over, as the original passes over a park file that does not load. A file OpenTPW refuses (it does not parse, or its save policy refuses it) is moved
-	/// aside first (<see cref="ThemeParkIncZoneSlots.SetAside"/>), so neither the fresh build nor the next leave writes over it; <paramref name="refusal"/> then tells the player.
-	/// </summary>
-	internal ThemeParkIncZoneCandidate? TryPrepareThemeParkIncZoneFile( string zone, ThemeParkIncCareer career, out ParkResumeSnapshot? snapshot, out string? refusal )
+	/// <summary>A zone file's park without a player file keeps the career its save holds, a resumed career: its new-career flag is cleared once.</summary>
+	private static void KeepThemeParkIncFileCareer( ParkEconomy economy )
 	{
-		snapshot = null;
+		if ( economy.TpiCareer is { NewCareer: true } career )
+		{
+			career.ClearNewCareer();
+			Log.Info( "Theme Park Inc Science save from before the player file: its career's new-career flag is cleared once." );
+		}
+	}
+
+	/// <summary>
+	/// Step a's read: the zone's file read and checked (<see cref="ReadThemeParkIncZoneFile"/>), or null when there is none. A file that exists but cannot be read (an I/O or access error: a
+	/// sharing violation, a cut read) refuses the build with nothing changed (<see cref="ThemeParkIncZoneRefusedException"/>); the player may try again. A file OpenTPW refuses (it does not
+	/// parse, or its save policy refuses it) is read once more, and only when the second read is refused the same way is it moved aside (<see cref="ThemeParkIncZoneSlots.SetAside"/>), so
+	/// neither the fresh build nor the next leave writes over it; <paramref name="refusal"/> then tells the player, and the zone is built without it, as the original builds a world fresh when its
+	/// park file does not load.
+	/// </summary>
+	internal static ThemeParkIncZoneFile? ReadThemeParkIncZoneFileForBuild( string zone, out string? refusal )
+	{
 		refusal = null;
 		if ( OperatingSystem.IsBrowser() || SaveFileSystem == null || ThemeParkIncZoneReadPath( zone ) is not { } path )
 			return null;
+		Exception? first = null;
+		while ( true )
+		{
+			try
+			{
+				return ReadThemeParkIncZoneFile( path, zone );
+			}
+			catch ( Exception error ) when ( error is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException )
+			{
+				throw new ThemeParkIncZoneRefusedException( $"The saved {ZoneTitle( zone )} park could not be read ({error.Message}). Nothing was changed; try again.", error );
+			}
+			catch ( Exception error ) when ( error is InvalidDataException or NotSupportedException )
+			{
+				if ( first == null )
+				{
+					first = error;
+					continue;
+				}
+				if ( first.GetType() != error.GetType() || first.Message != error.Message )
+					throw new ThemeParkIncZoneRefusedException( $"The saved {ZoneTitle( zone )} park read differently twice ({error.Message}). Nothing was changed; try again.", error );
+				refusal = RefuseThemeParkIncZoneFile( zone, path, error.Message, DateTimeOffset.UtcNow );
+				return null;
+			}
+		}
+	}
+
+	/// <summary>Builds a checked zone file's park for step a; a failure refuses the build without touching the file (the file itself passed its checks).</summary>
+	private ThemeParkIncZoneCandidate PrepareThemeParkIncZoneFileForBuild( string zone, ThemeParkIncZoneFile file, Action<ParkEconomy> attach )
+	{
 		try
 		{
-			var read = ReadThemeParkIncZoneFile( path, zone );
-			// Pending user decision (zone switching plan P1): this load keeps the continuation main runs for Load A Game; whether it runs the original's load steps plugs in here too
-			var candidate = PrepareThemeParkIncZoneFile( read, economy => economy.AttachThemeParkIncCareer( career ) );
-			snapshot = read;
-			return candidate;
+			return PrepareThemeParkIncZoneFile( file, attach );
 		}
-		catch ( Exception error ) when ( error is IOException or UnauthorizedAccessException )
+		catch ( Exception error ) when ( error is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or NotSupportedException )
 		{
-			Log.Warning( $"The Theme Park Inc {zone} park file could not be read, so the zone is built without it: {error.Message}" );
-			return null;
-		}
-		catch ( Exception error ) when ( error is InvalidDataException or ArgumentException or InvalidOperationException or NotSupportedException )
-		{
-			refusal = RefuseThemeParkIncZoneFile( zone, path, error.Message, DateTimeOffset.UtcNow );
-			return null;
+			throw new ThemeParkIncZoneRefusedException( $"The saved {ZoneTitle( zone )} park could not be built ({error.Message}). Its file was left as it is.", error );
 		}
 	}
 
@@ -173,8 +268,7 @@ internal sealed partial class GameFlow
 		}
 		catch ( Exception error ) when ( error is IOException or UnauthorizedAccessException )
 		{
-			Log.Warning( $"The refused Theme Park Inc {zone} park file could not be moved aside: {error.Message}" );
-			kept = $"It could not be moved aside ({error.Message}), so the next leave will write over it.";
+			throw new ThemeParkIncZoneRefusedException( $"The saved {ZoneTitle( zone )} park was refused ({reason}) and could not be moved aside ({error.Message}). Nothing was changed.", error );
 		}
 		var message = $"The saved {ZoneTitle( zone )} park could not be continued: {reason} {kept} The zone starts without it.";
 		Log.Warning( message );
@@ -189,7 +283,7 @@ internal sealed partial class GameFlow
 	}
 
 	/// <summary>
-	/// The zone Load A Game goes to: the player file's zone (its header's theme), or null when there is no player file or it names no park zone.
+	/// The zone Load A Game goes to: the player file's zone (its header's theme), Science without a player file when a Science file exists, or null.
 	/// </summary>
 	// [BIN:TPI-EXE:0x547C3C load a game] the front end's load reads the chosen global save (0x74D110) and changes to the career's current zone, 0x547C78..0x547C81: 0x6A26B0(career +0x4C ->+0x64, 1);
 	// [BIN:TPI-EXE:0x74D443 load zone] in the lobby (0x42A340() == 3) the header's theme word ([esp+0x20], the file's first dword) other than -1 and 3 becomes the zone (0x42A360 at 0x74D465), whose
@@ -199,7 +293,10 @@ internal sealed partial class GameFlow
 		if ( SaveFileSystem == null )
 			return null;
 		var path = ThemeParkIncPlayerFilePath();
-		if ( !File.Exists( path ) || new FileInfo( path ).Length > MaxThemeParkIncPlayerFileBytes )
+		// a Science save from before the player file (November 21, 2026) is a resumed career with no player file: Load A Game goes to it, with the career its save holds
+		if ( !File.Exists( path ) )
+			return ThemeParkIncZoneReadPath( "science" ) != null ? "science" : null;
+		if ( new FileInfo( path ).Length > MaxThemeParkIncPlayerFileBytes )
 			return null;
 		return LoadGameZone( ThemeParkIncGlobalSave.Read( File.ReadAllBytes( path ) ) );
 	}

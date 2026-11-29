@@ -178,15 +178,12 @@ public class ThemeParkIncZoneFileTests
 	[TestMethod]
 	public void ARefusedZoneFileIsMovedAsideBeforeTheFreshBuildAndAMissingOneIsNot()
 	{
-		var flow = Flow();
-		var career = Zone( "science" ).TpiCareer!;
-		Assert.IsNull( flow.TryPrepareThemeParkIncZoneFile( "science", career, out _, out var none ) );
+		Assert.IsNull( GameFlow.ReadThemeParkIncZoneFileForBuild( "science", out var none ) );
 		Assert.IsNull( none, "a missing file builds fresh without a refusal" );
 		var path = GameFlow.ThemeParkIncZonePath( "science" );
 		Directory.CreateDirectory( Path.GetDirectoryName( path )! );
 		File.WriteAllText( path, "{}" );
-		Assert.IsNull( flow.TryPrepareThemeParkIncZoneFile( "science", career, out var snapshot, out var refusal ), "a file that does not parse does not load" );
-		Assert.IsNull( snapshot );
+		Assert.IsNull( GameFlow.ReadThemeParkIncZoneFileForBuild( "science", out var refusal ), "a file that does not parse twice does not load" );
 		Assert.IsNotNull( refusal, "the player is told" );
 		Assert.IsFalse( File.Exists( path ), "the refused file is moved, so the fresh build's leave cannot write over it" );
 		var kept = Directory.GetFiles( Path.GetDirectoryName( path )!, "autosave.refused-*.json" ).Single();
@@ -204,8 +201,46 @@ public class ThemeParkIncZoneFileTests
 		// the old Science slot is moved aside in its own folder
 		var legacy = Path.Combine( root, "opentpw-tpi-science-world.json" );
 		File.WriteAllText( legacy, "{}" );
-		Assert.IsNull( flow.TryPrepareThemeParkIncZoneFile( "science", career, out _, out refusal ) );
+		Assert.IsNull( GameFlow.ReadThemeParkIncZoneFileForBuild( "science", out refusal ) );
 		Assert.IsNotNull( refusal );
 		Assert.AreEqual( 1, Directory.GetFiles( root, "opentpw-tpi-science-world.refused-*.json" ).Length );
+	}
+
+	[TestMethod]
+	public void AZoneFileThatCannotBeReadRefusesTheBuildAndIsLeftAlone()
+	{
+		var path = GameFlow.ThemeParkIncZonePath( "science" );
+		Directory.CreateDirectory( Path.GetDirectoryName( path )! );
+		File.WriteAllText( path, "{}" );
+		// a sharing violation (an antivirus or sync client holding the file): the read fails with an I/O error
+		using ( new FileStream( path, FileMode.Open, FileAccess.ReadWrite, FileShare.None ) )
+		{
+			var refused = Assert.ThrowsException<GameFlow.ThemeParkIncZoneRefusedException>( () => GameFlow.ReadThemeParkIncZoneFileForBuild( "science", out _ ) );
+			StringAssert.Contains( refused.Message, "try again" );
+		}
+		Assert.AreEqual( "{}", File.ReadAllText( path ), "the file is untouched" );
+		Assert.AreEqual( 0, Directory.GetFiles( Path.GetDirectoryName( path )!, "*.refused-*" ).Length, "an unreadable file is never moved aside" );
+	}
+
+	[TestMethod]
+	public void AScienceSaveWithoutAPlayerFileIsAResumedCareer()
+	{
+		var flow = Flow();
+		Assert.IsNull( GameFlow.ThemeParkIncLoadGameZone() );
+		var legacy = Path.Combine( root, "opentpw-tpi-science-world.json" );
+		File.WriteAllText( legacy, "{}" );
+		Assert.IsFalse( File.Exists( GameFlow.ThemeParkIncPlayerFilePath() ), "a save from before the player file" );
+		Assert.AreEqual( "science", GameFlow.ThemeParkIncLoadGameZone(), "Load A Game goes to the Science save" );
+		Assert.IsTrue( GameFlow.ThemeParkIncLoadGameAvailable() );
+		var (career, keepFileCareer) = flow.ThemeParkIncEnterGameCareer( "science" );
+		Assert.IsTrue( keepFileCareer, "the Science file's park keeps the career its save holds" );
+		Assert.IsFalse( career.NewCareer, "the career is a resumed one" );
+		var prebuiltTried = false;
+		var build = ThemeParkIncZoneSwitch.Decide( ThemeParkIncZoneSwitch.ModeNormal, 1, career.NewCareer, () => GameFlow.ThemeParkIncZoneReadPath( "science" ) != null,
+			() => prebuiltTried = true, career.ClearNewCareer );
+		Assert.AreEqual( (ThemeParkIncZoneSource.ParkFile, false), (build.Source, prebuiltTried), "Enter Game takes branch a, never the prebuilt" );
+		File.Delete( legacy );
+		var (newCareer, keep) = flow.ThemeParkIncEnterGameCareer( "science" );
+		Assert.AreEqual( (true, false), (newCareer.NewCareer, keep), "without any file the player is new" );
 	}
 }

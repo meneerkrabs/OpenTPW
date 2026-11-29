@@ -55,31 +55,38 @@ internal sealed partial class GameFlow
 	private void LoadThemeParkIncZoneFile( string zone )
 	{
 		var path = ThemeParkIncZoneReadPath( zone ) ?? throw new FileNotFoundException( $"There is no saved Theme Park Inc {zone} park.", ThemeParkIncZonePath( zone ) );
-		var snapshot = ReadThemeParkIncZoneFile( path, zone );
-		var candidate = PrepareThemeParkIncZoneFile( snapshot, economy => AttachThemeParkIncPlayerCareer( economy, snapshot.Theme ) );
-		EnterThemeParkIncZoneFile( candidate, snapshot, replacing: true );
+		var file = ReadThemeParkIncZoneFile( path, zone );
+		var candidate = PrepareThemeParkIncZoneFile( file, economy => AttachThemeParkIncPlayerCareer( economy, file.Snapshot.Theme ) );
+		EnterThemeParkIncZoneFile( candidate, file.Snapshot, replacing: true );
 	}
 
-	/// <summary>Reads a zone file and checks that it holds a Theme Park Inc park of <paramref name="zone"/>.</summary>
-	private static ParkResumeSnapshot ReadThemeParkIncZoneFile( string path, string zone )
+	/// <summary>A zone file read and checked against the zone's catalogue, settings and assets, ready to be built into a park.</summary>
+	internal sealed record ThemeParkIncZoneFile( ParkResumeSnapshot Snapshot, BalanceSettings Settings, EconomyObjectCatalog EconomyCatalog );
+
+	/// <summary>
+	/// Reads a zone file and checks it as a load does: a Theme Park Inc park of <paramref name="zone"/>, valid against the zone's catalogue, settings and assets. A refusal (a file that does not
+	/// parse, or one the save policy refuses) is an <see cref="InvalidDataException"/> or <see cref="NotSupportedException"/>; a file that cannot be read is an I/O error.
+	/// </summary>
+	private static ThemeParkIncZoneFile ReadThemeParkIncZoneFile( string path, string zone )
 	{
 		var snapshot = ParkResumeSaveFile.Load( path );
 		if ( snapshot.Economy.Edition != GameEdition.ThemeParkInc || snapshot.Theme != zone )
 			throw new InvalidDataException( $"The save is not for a Theme Park Inc {ZoneTitle( zone )} park." );
-		return snapshot;
-	}
-
-	/// <summary>A zone file's park, built in a scene of its own and not yet entered.</summary>
-	internal sealed record ThemeParkIncZoneCandidate( Level Level, ThemeParkIncHud Hud, EntityConstructionScope Scene );
-
-	/// <summary>Builds the park of a zone file: the save is validated against the zone's catalogue, settings and assets, its economy restored, and <paramref name="attachCareer"/> gives it its career.</summary>
-	private ThemeParkIncZoneCandidate PrepareThemeParkIncZoneFile( ParkResumeSnapshot snapshot, Action<ParkEconomy> attachCareer )
-	{
 		var settings = BalanceSettings.LoadThemeParkInc( snapshot.Theme );
 		var catalog = ObjectCatalog.Load( snapshot.Theme );
 		var economyCatalog = EconomyObjectCatalog.Load( snapshot.Theme, easy: false );
 		var assets = ParkResumeAssetManifest.Capture( catalog, settings );
 		ParkResumeSaveFile.ValidateSnapshot( snapshot, catalog, settings, economyCatalog, assets );
+		return new ThemeParkIncZoneFile( snapshot, settings, economyCatalog );
+	}
+
+	/// <summary>A zone file's park, built in a scene of its own and not yet entered.</summary>
+	internal sealed record ThemeParkIncZoneCandidate( Level Level, ThemeParkIncHud Hud, EntityConstructionScope Scene );
+
+	/// <summary>Builds the park of a checked zone file: its economy is restored, and <paramref name="attachCareer"/> gives it its career.</summary>
+	private ThemeParkIncZoneCandidate PrepareThemeParkIncZoneFile( ThemeParkIncZoneFile file, Action<ParkEconomy> attachCareer )
+	{
+		var (snapshot, settings, economyCatalog) = file;
 		var economy = ParkSaveFile.Restore( snapshot.Economy, settings, economyCatalog );
 		attachCareer( economy );
 		var scene = new EntityConstructionScope();

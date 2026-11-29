@@ -186,6 +186,19 @@ public sealed class ThemeParkIncAdvisorScanTests : ThemeParkIncScienceTestBase
 	[DataRow( 0x40A286u, true, 2, 0x0180C000u, 40, 0, 0, 0, 0 )]
 	[DataRow( 0x408BA2u, true, 0, 0x01408000u, 40, 1472, 0, 0, 1 )]
 	[DataRow( 0x405614u, false, 0, 0x01408000u, 40, 1468, 0, 0, 1 )]
+	[DataRow( 0x401EC4u, true, 0, 0x00C0402Au, 40, 1372, 0x2A, 1234, 1 )]
+	[DataRow( 0x40830Au, true, 0, 0x00C0402Au, 40, 1376, 0x2A, 1234, 1 )]
+	[DataRow( 0x4070D6u, true, 0, 0x00C0402Au, 40, 1396, 0x2A, 1234, 1 )]
+	[DataRow( 0x406771u, true, 0, 0x00C0402Au, 40, 1400, 0x2A, 1234, 1 )]
+	[DataRow( 0x409EADu, true, 0, 0x00C0402Au, 40, 1420, 0x2A, 1234, 1 )]
+	[DataRow( 0x40CAFEu, true, 0, 0x00C0402Au, 40, 1424, 0x2A, 1234, 1 )]
+	[DataRow( 0x40AA42u, true, 0, 0x01408000u, 40, 1352, 0, 0, 1 )]
+	[DataRow( 0x4042E1u, false, 0, 0x01408000u, 40, 1372, 0, 0, 1 )]
+	[DataRow( 0x4035DAu, true, 0, 0x01408000u, 40, 1376, 0, 0, 1 )]
+	[DataRow( 0x4024A0u, false, 0, 0x01408000u, 40, 1396, 0, 0, 1 )]
+	[DataRow( 0x40BF7Du, true, 0, 0x01408000u, 40, 1400, 0, 0, 1 )]
+	[DataRow( 0x40201Du, false, 0, 0x01408000u, 40, 1420, 0, 0, 1 )]
+	[DataRow( 0x40B87Fu, false, 0, 0x01408000u, 40, 1444, 0, 0, 1 )]
 	public void ThePricingRowsScoreTheFindersResult( uint callback, bool filter, int tool, uint result, int lots, int expected, int locate, int locateData, int draws )
 	{
 		var world = new World { Prices = result };
@@ -268,14 +281,16 @@ public sealed class ThemeParkIncAdvisorScanTests : ThemeParkIncScienceTestBase
 
 	// ---------------------------------------------------------------- the ride-exit rows
 
-	/// <summary>The oracle's map: the path cell (5, 5) with the link byte, the exit (6, 5) owned by (9, 9), whose chain holds the ride thing 0x30 of the given type.</summary>
+	/// <summary>The oracle's map: the path cells around the exit (6, 5) with the link byte, the exit owned by (9, 9), whose chain holds the ride thing 0x30 of the given type.</summary>
 	private sealed class StrandedMap( byte link, int kind, int counter ) : IThemeParkIncStrandedMap
 	{
 		public int Counter { get; private set; } = counter;
 		public int NextStamp() => unchecked( ++Counter );
 		public bool InBounds( int x, int y ) => x is >= 0 and < 128 && y is >= 0 and < 128;
-		public byte Type( int x, int y ) => (x, y) == (5, 5) ? (byte)1 : (x, y) == (6, 5) ? ParkCellTypes.Exit : (byte)0;
-		public byte Link( int x, int y ) => (x, y) == (5, 5) ? link : (byte)0;
+		/// <summary>The path cells, each one step from the exit in another of the eight directions, all with the row's link byte.</summary>
+		private static readonly (int X, int Y)[] Paths = { (5, 5), (6, 6), (5, 6), (5, 4), (6, 4), (7, 4), (7, 5), (7, 6) };
+		public byte Type( int x, int y ) => Array.IndexOf( Paths, (x, y) ) >= 0 ? (byte)1 : (x, y) == (6, 5) ? ParkCellTypes.Exit : (byte)0;
+		public byte Link( int x, int y ) => Array.IndexOf( Paths, (x, y) ) >= 0 ? link : (byte)0;
 		public ushort Owner( int x, int y ) => (x, y) == (6, 5) ? (ushort)(9 * 128 + 9 + 1) : (ushort)0;
 		public (ushort Thing, int Kind)? Attraction( int x, int y ) => (x, y) == (9, 9) ? ((ushort)0x30, kind) : null;
 	}
@@ -292,6 +307,13 @@ public sealed class ThemeParkIncAdvisorScanTests : ThemeParkIncScienceTestBase
 	[DataRow( "18:5:5:5", 4, 0, 10, 0, 0x40B23Au, 87, 1, 0 )]
 	[DataRow( "20:0:0:0;8:0:0:0;7:0:0:0;6:0:0:0;5:0:0:0", 4, 0, 10, 0, 0x40B23Au, 0, 5, 0 )]
 	[DataRow( "1:5:5:5", 4, 0, -16, 0, 0x40B23Au, 87, 1, 0 )]
+	[DataRow( "1:5:6:6", 1, 0, 10, 0, 0x40B23Au, 87, 1, 0 )]
+	[DataRow( "1:5:5:6", 2, 0, 10, 0, 0x40B23Au, 87, 1, 0 )]
+	[DataRow( "1:5:5:4", 8, 0, 10, 0, 0x40B23Au, 87, 1, 0 )]
+	[DataRow( "1:5:6:4", 16, 0, 10, 0, 0x40B23Au, 87, 1, 0 )]
+	[DataRow( "1:5:7:4", 32, 0, 10, 0, 0x40B23Au, 87, 1, 0 )]
+	[DataRow( "1:5:7:5", 64, 0, 10, 0, 0x40B23Au, 87, 1, 0 )]
+	[DataRow( "1:5:7:6", 128, 0, 10, 0, 0x40B23Au, 87, 1, 0 )]
 	[DataRow( "1:5:5:5", 4, 0, 10, 1, 0x408A9Eu, 174, 1, 0 )]
 	[DataRow( "1:5:5:5", 4, 0, 10, 2, 0x408A9Eu, 0, 0, 0 )]
 	public void TheStrandedScanRaisesTheCounterOncePerPersonExamined( string things, int link, int kind, int counter, int plays, uint callback, int expected, int raised, int cleared )
@@ -362,6 +384,31 @@ public sealed class ThemeParkIncAdvisorScanTests : ThemeParkIncScienceTestBase
 		Assert.IsFalse( json.Contains( "\"Scan\"" ) || json.Contains( "ToolMode" ) || json.Contains( "PanelUpFlag" ), json );
 	}
 
+	/// <summary>A park save carries the scan's state only from a park that runs it; loading it on the other side of the switch is refused with the refusal that names the side.</summary>
+	[TestMethod]
+	public void ASaveFromTheOtherSideOfTheSwitchIsRefused()
+	{
+		var plain = ScienceEconomy();
+		var withoutScan = ParkSaveFile.Serialize( plain );
+		string withScan;
+		ThemeParkIncAdvisor.ConditionScanRequested = true;
+		try
+		{
+			var scanning = ScienceEconomy();
+			withScan = ParkSaveFile.Serialize( scanning );
+			StringAssert.Contains( withScan, "\"Scan\"" );
+			Assert.AreEqual( ParkSaveFile.AdvisorScanOff, Assert.ThrowsException<System.IO.InvalidDataException>( () => ParkSaveFile.Deserialize( Encoding.UTF8.GetBytes( withoutScan ) ) ).Message );
+			var restored = ParkSaveFile.Restore( ParkSaveFile.Deserialize( Encoding.UTF8.GetBytes( withScan ) ), scanning.Settings, scanning.Catalog );
+			Assert.AreEqual( withScan, ParkSaveFile.Serialize( restored ), "the scan's save round-trips exactly" );
+		}
+		finally
+		{
+			ThemeParkIncAdvisor.ConditionScanRequested = false;
+		}
+		Assert.IsFalse( withoutScan.Contains( "\"Scan\"" ), "a park without the scan writes none of its state" );
+		Assert.AreEqual( ParkSaveFile.AdvisorScanOn, Assert.ThrowsException<System.IO.InvalidDataException>( () => ParkSaveFile.Deserialize( Encoding.UTF8.GetBytes( withScan ) ) ).Message );
+	}
+
 	[TestMethod]
 	public void EveryCaptionOfThePortedRowsHasItsTagRecord()
 	{
@@ -372,27 +419,63 @@ public sealed class ThemeParkIncAdvisorScanTests : ThemeParkIncScienceTestBase
 	}
 
 	/// <summary>
-	/// The Science park with the hidden switch on over one full pass of the scan (290 world ticks): the cursor is back after the last scan row and the run's world hash is pinned. The pin moves
-	/// whenever a ported row, the gates or the scan's order change.
+	/// A level's part of the scan for the pin: the economy's own object list for the price finders, and the stranded-person scan over three synthetic people that strand nobody, so each evaluation
+	/// of a ride-exit row raises the stamp counter three times (<see cref="ThemeParkIncStrandedScan"/>).
 	/// </summary>
-	[TestMethod]
-	public void TheSciencePassWithTheScanOnIsPinned()
+	private sealed class PinScanLevel : IThemeParkIncScanLevel
 	{
-		ThemeParkIncAdvisor.ConditionScanRequested = true;
+		private static readonly ThemeParkIncStrandedThing[] People = { new( 0x41, 1, 0, 3, 3 ), new( 0x42, 1, 0, 4, 4 ), new( 0x43, 4, 0, 5, 5 ) };
+		private readonly StrandedMap map = new( 4, 0, 0 );
+		public int Evaluations { get; private set; }
+		public int Stamps => map.Counter;
+		public IEnumerable<ThemeParkIncPriceObject> PriceObjects( ParkEconomy economy ) => economy.ThemeParkIncPriceObjects();
+		public ushort StrandedRideExit()
+		{
+			Evaluations++;
+			return ThemeParkIncStrandedScan.Find( People, map, ride: true, _ => { } );
+		}
+	}
+
+	/// <summary>The open Science park over one full pass of the scan (290 world ticks), with or without the hidden switch.</summary>
+	private (ParkEconomy Economy, PinScanLevel Level) SciencePass( bool scan )
+	{
+		ThemeParkIncAdvisor.ConditionScanRequested = scan;
 		try
 		{
 			var economy = ScienceEconomy();
-			Assert.IsTrue( economy.TpiAdvisor!.ConditionScan );
+			Assert.AreEqual( scan, economy.TpiAdvisor!.ConditionScan );
+			var level = new PinScanLevel();
+			economy.TpiScanLevel = level;
+			economy.OpenPark();
+			Assert.IsTrue( economy.IsParkOpen );
 			var start = economy.Turn;
 			economy.Advance( ParkCalendar.TickOfTurn( start + 290 ) - economy.Tick );
 			Assert.AreEqual( start + 290, economy.Turn );
-			Assert.AreEqual( 661, economy.TpiAdvisor.ScanCursor, "290 scan rows: one pass ends after row 660" );
-			var hash = WorldStateHash.Compute( new WorldStateSources { Economy = economy } );
-			Assert.AreEqual( 0x0B1B1DFB497610C5UL, hash, $"world hash 0x{hash:X16}" );
+			return (economy, level);
 		}
 		finally
 		{
 			ThemeParkIncAdvisor.ConditionScanRequested = false;
 		}
+	}
+
+	/// <summary>
+	/// The open Science park with the hidden switch on over one full pass of the scan (290 world ticks), against the same pass without it. With the park open the pricing rows draw from the world
+	/// generator, so the world stream ends elsewhere; the ride-exit rows run the stranded-person scan, which raises the stamp counter once per person at each evaluation; every row not ported
+	/// scores 0 (<c>[EXT:tpi-capability-gates]</c>). The run is headless: the price finders read the economy's objects and the stranded scan the pin's synthetic people (<see cref="PinScanLevel"/>), so
+	/// the pin covers the ported rows' draws and stamps over the economy's state, not a level's thing list. It moves whenever a ported row, the gates or the scan's order change.
+	/// </summary>
+	[TestMethod]
+	public void TheSciencePassWithTheScanOnIsPinned()
+	{
+		var (off, offLevel) = SciencePass( scan: false );
+		var (on, onLevel) = SciencePass( scan: true );
+		Assert.AreEqual( 0, offLevel.Evaluations, "without the switch nothing is scanned" );
+		Assert.AreEqual( 661, on.TpiAdvisor!.ScanCursor, "290 scan rows: one pass ends after row 660" );
+		Assert.AreNotEqual( off.World.State, on.World.State, "the pricing rows drew from the world generator" );
+		Assert.AreEqual( (4, 12), (onLevel.Evaluations, onLevel.Stamps), "the four ride-exit scan rows (27, 35, 295, 303) each raise the counter once per person" );
+		Assert.AreEqual( 0x7BD14C99u, on.World.State, $"world state 0x{on.World.State:X8}, off 0x{off.World.State:X8}" );
+		var hash = WorldStateHash.Compute( new WorldStateSources { Economy = on } );
+		Assert.AreEqual( 0xA6C674AE5B5E8844UL, hash, $"world hash 0x{hash:X16}" );
 	}
 }

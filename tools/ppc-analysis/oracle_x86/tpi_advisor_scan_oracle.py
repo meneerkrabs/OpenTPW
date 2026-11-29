@@ -436,13 +436,15 @@ def check_stranded(image, test_text):
         arena.write(THINGS + 20 * 3, 'I', arena.object(0x118))
         arena.write(COUNTER, 'I', counter & 0xFFFFFFFF)
         arena.write(SCORER + 0x73C, 'i', 87)
-        # the map: path (5, 5), its link byte; the exit east of it (6, 5) owned by (9, 9), whose chain holds the ride thing 0x30
+        # the map: the path cells one step from the exit (6, 5) in each of the eight directions, each with the row's link byte; the exit owned by (9, 9), whose chain holds the ride thing 0x30
         def record(x, y):
             return world + 0x418 + 72 * (y * 128 + x + 1)
-        for x, y in ((5, 5), (6, 5), (9, 9), (4, 5), (5, 4), (5, 6), (6, 4), (6, 6), (4, 4), (4, 6)):
+        paths = ((5, 5), (6, 6), (5, 6), (5, 4), (6, 4), (7, 4), (7, 5), (7, 6))
+        for x, y in ((6, 5), (9, 9), (4, 5), (4, 4), (4, 6), *paths):
             arena.write(record(x, y), 'H', y * 128 + x + 1)
-        arena.write(record(5, 5) + 8, 'I', 1)
-        arena.write(record(5, 5) + 0xD, 'B', link)
+        for x, y in paths:
+            arena.write(record(x, y) + 8, 'I', 1)
+            arena.write(record(x, y) + 0xD, 'B', link)
         arena.write(record(6, 5) + 8, 'I', 0xA)
         arena.write(record(6, 5) + 0x10, 'H', 9 * 128 + 9 + 1)
         ride = arena.object(0x140, {2: ('B', 3), 0x16: ('H', 4321)})

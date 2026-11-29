@@ -124,7 +124,9 @@ The four local `scape.omp` files start with `OBJ_`; this is not evidence that th
 are terrain tile grids. Original saves can be written: `SaveContainerWriter` and
 `OriginalSavePayload` reproduce all eleven corpus saves and the shipped Easymode byte for
 byte (the 18,288 uninitialised `0xCD` bytes of Easymode sit in raw runs and are carried;
-TPWS-PAYLOAD.md, "Writing original-format saves"). Theme Park Inc containers are not written.
+TPWS-PAYLOAD.md, "Writing original-format saves"). Theme Park Inc containers are written by
+`SaveContainerWriter.WriteThemeParkInc` with their version block; the Science prebuilt writes back byte for byte (the
+native park writer's phase N1, used by tests only: [reverse/TPI-PARK-WRITER.md](reverse/TPI-PARK-WRITER.md)).
 
 The upstream format document is readable through the GitHub contents API
 (`opentpw-docs` `src/formats/tpws-ints-lays.md`). It agrees with the container

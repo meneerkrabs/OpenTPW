@@ -70,7 +70,7 @@ internal sealed partial class GameFlow
 	}
 
 	/// <summary>A zone file's park, built in a scene of its own and not yet entered.</summary>
-	private sealed record ThemeParkIncZoneCandidate( Level Level, ThemeParkIncHud Hud, EntityConstructionScope Scene );
+	internal sealed record ThemeParkIncZoneCandidate( Level Level, ThemeParkIncHud Hud, EntityConstructionScope Scene );
 
 	/// <summary>Builds the park of a zone file: the save is validated against the zone's catalogue, settings and assets, its economy restored, and <paramref name="attachCareer"/> gives it its career.</summary>
 	private ThemeParkIncZoneCandidate PrepareThemeParkIncZoneFile( ParkResumeSnapshot snapshot, Action<ParkEconomy> attachCareer )

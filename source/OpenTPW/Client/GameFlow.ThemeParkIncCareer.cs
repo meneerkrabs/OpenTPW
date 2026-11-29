@@ -90,6 +90,7 @@ internal sealed partial class GameFlow
 		// the same refusal as the park's zone entry (ParkEconomy.EnterThemeParkIncZone), made here so a hand-edited file fails before the Personnel File is torn down
 		if ( career.CurrentZone is { } current && ( current.ParkNumber < 0 || current.ParkNumber >= ThemeParkIncCareer.ZoneNames.Count ) )
 			throw new InvalidDataException( $"The Theme Park Inc player file gives the zone '{zone}' park number {current.ParkNumber}, outside the zone table: {path}" );
+		MigrateThemeParkIncNewCareer( career );
 		var fresh = NewThemeParkIncSession();
 		save.OptionsBytesRaw ??= fresh.OptionsBytesRaw;
 		save.FirstHourTime ??= fresh.FirstHourTime;
@@ -100,6 +101,22 @@ internal sealed partial class GameFlow
 		incSession = save;
 		Log.Trace( $"Theme Park Inc player file loaded: mission {career.MissionCounter}, rank {career.Rank}, firing line {career.FiringLine}, {career.GoldenTickets} golden tickets." );
 		return career;
+	}
+
+	/// <summary>
+	/// Clears the new-career flag of a player file OpenTPW wrote before zone switching, once, when a Science file exists: OpenTPW never cleared the flag before, so its old player files say
+	/// "new" although their career has a Science park, which the screen-9 decision would replace with the prebuilt park. The original never writes that state (the flag is cleared at the first
+	/// world build, before any leave saves), and from zone switching on OpenTPW does not either: a player file with the flag set and a Science file is always an old one. The next leave writes the
+	/// cleared flag, so this runs once per player file.
+	/// </summary>
+	// Lead decision (zone switching plan P1, 2026-11-29): a one-time repair of OpenTPW's own pre-P1 player files, not a port; the player file's format is unchanged
+	internal static bool MigrateThemeParkIncNewCareer( ThemeParkIncCareer career )
+	{
+		if ( !career.NewCareer || ThemeParkIncZoneReadPath( "science" ) is not { } science )
+			return false;
+		career.ClearNewCareer();
+		Log.Info( $"Theme Park Inc player file from before zone switching: its new-career flag is cleared once, so its Science park ({science}) continues instead of the prebuilt park." );
+		return true;
 	}
 
 	/// <summary>The session sections of a new player file (tests replace the language's company name lookup).</summary>

@@ -37,6 +37,22 @@ internal static class ThemeParkIncZoneSlots
 	}
 
 	/// <summary>
+	/// Moves a zone file OpenTPW refused (a file that does not parse, or one its save policy refuses) aside, to <c>&lt;name&gt;.refused-&lt;UTC time&gt;.json</c> in the same folder, so the zone's
+	/// fresh build and the next leave never write over it. A name already taken gets a counter; nothing is deleted. Returns the new path.
+	/// </summary>
+	// Lead decision (zone switching plan P1, 2026-11-29): the original builds fresh when its park file does not load, and OpenTPW keeps that; a refused file is kept, not overwritten
+	public static string SetAside( string path, DateTimeOffset now )
+	{
+		var folder = Path.GetDirectoryName( path ) ?? throw new ArgumentException( "The zone file has no folder.", nameof( path ) );
+		var stem = $"{Path.GetFileNameWithoutExtension( path )}.refused-{now.UtcDateTime:yyyyMMdd-HHmmss}";
+		var target = Path.Combine( folder, stem + Extension );
+		for ( var copy = 2; File.Exists( target ); copy++ )
+			target = Path.Combine( folder, $"{stem}-{copy}{Extension}" );
+		File.Move( path, target, overwrite: false );
+		return target;
+	}
+
+	/// <summary>
 	/// The file a load of <paramref name="zone"/> reads: its zone file when it exists, else (Science only) the slot from before the zone files when that exists, else null.
 	/// </summary>
 	public static string? ReadPathIn( string playerDirectory, string zone, string? legacySciencePath )

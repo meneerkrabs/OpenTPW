@@ -182,7 +182,10 @@ the target zone's world. OpenTPW now runs the same machine for a solo desktop pa
   the prebuilt park loads; (c) with neither loaded, the fresh build. Enter Game builds its zone through the same decision, and so does `--load-original-level` for a zone (with a new career,
   as before). A Science park is therefore the prebuilt park only for a new career: a returning career loads its Science zone file, or gets a Science level without the prebuilt park when it
   has none. When a new career's park file and the prebuilt both load, the original loads the prebuilt into the same world after the file; which parts of the file survive is not read, and
-  OpenTPW builds the prebuilt park alone.
+  OpenTPW builds the prebuilt park alone. The original never reaches that case in play; OpenTPW's own player files from before zone switching did (they never cleared the flag), so
+  loading one beside a Science file clears the flag once (PARK-SAVES.md). A zone file OpenTPW refuses is moved aside before the fresh build, never written over. The fresh Science build
+  without the prebuilt park (a returning career with no Science file) is covered by the decision's tests here; its native smoke coverage comes with the fresh-world init and build
+  (phases P2 and P3).
 - **Load A Game** goes to the zone the player file's header names (`0x74D443`: the theme word, when it is not -1 or the lobby) and loads that zone's file (`0x547C81`); it is offered when
   that file exists. It keeps the continuation it has always run; whether it should also run the original's post-load steps (`0x43F900`, the re-route after a load, the advisor scan reset,
   and screen 9 after `0x547C81`) is a pending user decision.

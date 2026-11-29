@@ -110,9 +110,10 @@ internal sealed partial class GameFlow
 		ApplyPendingExtensions();
 		ThemeParkIncZoneCandidate? candidate = null;
 		ParkResumeSnapshot? snapshot = null;
+		string? refusal = null;
 		// OpenTPW runs only the normal mode 0 (0x6A49BF sets it for a zone change): online, mode 2 and the coaster editor are not ported
 		var build = ThemeParkIncZoneSwitch.Decide( ThemeParkIncZoneSwitch.ModeNormal, index, career.NewCareer,
-			loadParkFile: () => (candidate = TryPrepareThemeParkIncZoneFile( zone, career, out snapshot )) != null,
+			loadParkFile: () => (candidate = TryPrepareThemeParkIncZoneFile( zone, career, out snapshot, out refusal )) != null,
 			loadPrebuilt: OriginalPark.HasThemeParkIncPrebuilt,
 			clearNewCareer: career.ClearNewCareer );
 		Log.Trace( $"Theme Park Inc {zone} world: {build.Source} (park file {(build.ParkFileLoaded ? "loaded" : "not loaded")}, new career {(build.NewCareerCleared ? "cleared" : "no")})." );
@@ -126,14 +127,20 @@ internal sealed partial class GameFlow
 		using ( ParkEconomy.EnterThemeParkIncCareer( career ) )
 		using ( Level.EnterThemeParkIncBuild( prebuilt: build.Source == ThemeParkIncZoneSource.Prebuilt ) )
 			StartLevel( zone, original: true, developerPanels: false );
+		// the refused file was moved aside before the build: the player is told, as for any refused save
+		if ( refusal != null )
+			IncHud?.ShowZoneFileRefused( refusal );
 	}
 
 	/// <summary>
 	/// Step a of the decision: the zone's file built into a park with <paramref name="career"/>, or null when there is none or its load fails (the original goes on to the fresh build then).
+	/// A file that cannot be read is passed over, as the original passes over a park file that does not load. A file OpenTPW refuses (it does not parse, or its save policy refuses it) is moved
+	/// aside first (<see cref="ThemeParkIncZoneSlots.SetAside"/>), so neither the fresh build nor the next leave writes over it; <paramref name="refusal"/> then tells the player.
 	/// </summary>
-	private ThemeParkIncZoneCandidate? TryPrepareThemeParkIncZoneFile( string zone, ThemeParkIncCareer career, out ParkResumeSnapshot? snapshot )
+	internal ThemeParkIncZoneCandidate? TryPrepareThemeParkIncZoneFile( string zone, ThemeParkIncCareer career, out ParkResumeSnapshot? snapshot, out string? refusal )
 	{
 		snapshot = null;
+		refusal = null;
 		if ( OperatingSystem.IsBrowser() || SaveFileSystem == null || ThemeParkIncZoneReadPath( zone ) is not { } path )
 			return null;
 		try
@@ -144,11 +151,34 @@ internal sealed partial class GameFlow
 			snapshot = read;
 			return candidate;
 		}
-		catch ( Exception error ) when ( error is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or NotSupportedException )
+		catch ( Exception error ) when ( error is IOException or UnauthorizedAccessException )
 		{
-			Log.Warning( $"The Theme Park Inc {zone} park file did not load, so the zone is built without it: {error.Message}" );
+			Log.Warning( $"The Theme Park Inc {zone} park file could not be read, so the zone is built without it: {error.Message}" );
 			return null;
 		}
+		catch ( Exception error ) when ( error is InvalidDataException or ArgumentException or InvalidOperationException or NotSupportedException )
+		{
+			refusal = RefuseThemeParkIncZoneFile( zone, path, error.Message, DateTimeOffset.UtcNow );
+			return null;
+		}
+	}
+
+	/// <summary>Moves a refused zone file aside and returns the message the player is shown; the zone is then built without it.</summary>
+	internal static string RefuseThemeParkIncZoneFile( string zone, string path, string reason, DateTimeOffset now )
+	{
+		string kept;
+		try
+		{
+			kept = $"It was kept as {Path.GetFileName( ThemeParkIncZoneSlots.SetAside( path, now ) )}.";
+		}
+		catch ( Exception error ) when ( error is IOException or UnauthorizedAccessException )
+		{
+			Log.Warning( $"The refused Theme Park Inc {zone} park file could not be moved aside: {error.Message}" );
+			kept = $"It could not be moved aside ({error.Message}), so the next leave will write over it.";
+		}
+		var message = $"The saved {ZoneTitle( zone )} park could not be continued: {reason} {kept} The zone starts without it.";
+		Log.Warning( message );
+		return message;
 	}
 
 	/// <summary>Drops a zone file's park that the decision did not use (the prebuilt park loaded after it).</summary>

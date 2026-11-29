@@ -149,4 +149,63 @@ public class ThemeParkIncZoneFileTests
 		Assert.IsNull( GameFlow.ThemeParkIncLoadGameZone(), "a lobby career returns to the lobby, which is not ported" );
 		Assert.IsFalse( GameFlow.ThemeParkIncLoadGameAvailable() );
 	}
+
+	[TestMethod]
+	public void APlayerFileFromBeforeZoneSwitchingWithAScienceFileResumesItInsteadOfThePrebuilt()
+	{
+		var flow = Flow();
+		var old = Zone( "science" );
+		Assert.IsTrue( old.TpiCareer!.NewCareer, "OpenTPW never cleared the flag before zone switching" );
+		flow.WriteThemeParkIncPlayerFile( old, "science" );
+		Assert.AreEqual( 1, ThemeParkIncGlobalSave.Read( File.ReadAllBytes( GameFlow.ThemeParkIncPlayerFilePath() ) ).NewCareer );
+		var unmigrated = flow.LoadThemeParkIncPlayerCareer( "science" )!;
+		Assert.IsTrue( unmigrated.NewCareer, "without a Science file the career is still a new one" );
+		Assert.AreEqual( ThemeParkIncZoneSource.Prebuilt, Decide( "science", unmigrated ).Source );
+		foreach ( var science in new[] { Path.Combine( root, "opentpw-tpi-science-world.json" ), GameFlow.ThemeParkIncZonePath( "science" ) } )
+		{
+			Directory.CreateDirectory( Path.GetDirectoryName( science )! );
+			File.WriteAllText( science, "{}" );
+			var career = flow.LoadThemeParkIncPlayerCareer( "science" )!;
+			Assert.IsFalse( career.NewCareer, $"the old player file's flag is cleared once beside {Path.GetFileName( science )}" );
+			var prebuiltTried = false;
+			var build = ThemeParkIncZoneSwitch.Decide( ThemeParkIncZoneSwitch.ModeNormal, 1, career.NewCareer, () => GameFlow.ThemeParkIncZoneReadPath( "science" ) != null,
+				() => prebuiltTried = true, career.ClearNewCareer );
+			Assert.AreEqual( (ThemeParkIncZoneSource.ParkFile, false), (build.Source, prebuiltTried), "Enter Game resumes the Science file and builds no prebuilt park" );
+			File.Delete( science );
+		}
+	}
+
+	[TestMethod]
+	public void ARefusedZoneFileIsMovedAsideBeforeTheFreshBuildAndAMissingOneIsNot()
+	{
+		var flow = Flow();
+		var career = Zone( "science" ).TpiCareer!;
+		Assert.IsNull( flow.TryPrepareThemeParkIncZoneFile( "science", career, out _, out var none ) );
+		Assert.IsNull( none, "a missing file builds fresh without a refusal" );
+		var path = GameFlow.ThemeParkIncZonePath( "science" );
+		Directory.CreateDirectory( Path.GetDirectoryName( path )! );
+		File.WriteAllText( path, "{}" );
+		Assert.IsNull( flow.TryPrepareThemeParkIncZoneFile( "science", career, out var snapshot, out var refusal ), "a file that does not parse does not load" );
+		Assert.IsNull( snapshot );
+		Assert.IsNotNull( refusal, "the player is told" );
+		Assert.IsFalse( File.Exists( path ), "the refused file is moved, so the fresh build's leave cannot write over it" );
+		var kept = Directory.GetFiles( Path.GetDirectoryName( path )!, "autosave.refused-*.json" ).Single();
+		Assert.AreEqual( "{}", File.ReadAllText( kept ), "nothing is deleted" );
+		StringAssert.Contains( refusal, Path.GetFileName( kept ) );
+		Assert.IsNull( GameFlow.ThemeParkIncZoneReadPath( "science" ), "the zone builds fresh" );
+		// a second refusal in the same second keeps both files
+		var now = DateTimeOffset.UtcNow;
+		File.WriteAllText( path, "second" );
+		var first = ThemeParkIncZoneSlots.SetAside( path, now );
+		File.WriteAllText( path, "third" );
+		var second = ThemeParkIncZoneSlots.SetAside( path, now );
+		Assert.AreNotEqual( first, second );
+		Assert.AreEqual( ("second", "third"), (File.ReadAllText( first ), File.ReadAllText( second )) );
+		// the old Science slot is moved aside in its own folder
+		var legacy = Path.Combine( root, "opentpw-tpi-science-world.json" );
+		File.WriteAllText( legacy, "{}" );
+		Assert.IsNull( flow.TryPrepareThemeParkIncZoneFile( "science", career, out _, out refusal ) );
+		Assert.IsNotNull( refusal );
+		Assert.AreEqual( 1, Directory.GetFiles( root, "opentpw-tpi-science-world.refused-*.json" ).Length );
+	}
 }

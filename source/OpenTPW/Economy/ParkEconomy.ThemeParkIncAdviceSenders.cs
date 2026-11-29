@@ -24,15 +24,16 @@ public sealed partial class ParkEconomy
 
 	/// <summary>
 	/// The mission status refresh (<c>0x54D660</c>): with the mission's requirements met, the advice for the career's mission counter. Its callers are the controller's message switch and daily
-	/// evaluation (after the message 0x27 broadcast), the training's end, the mission window's close and the end of a park file's post-load step (<see cref="ThemeParkIncParkFileLoaded"/>).
-	/// Returns the advice the counter asks for (posted, or 0x20F held back), or null when nothing is asked (no advisor or career, or the requirements not met).
+	/// evaluation (after the message 0x27 broadcast), the training's end, the mission window's close and the end of a park load's post-load step (<see cref="ThemeParkIncParkLoaded"/>).
+	/// Returns the advice the counter asks for (posted, or 0x20F held back), or null when nothing is asked (no advisor or career, or the requirements not met). The requirements are read through
+	/// the advisor's world (<see cref="ThemeParkIncAdvisor.World"/>, <c>0x55A620</c>), as the requirements-met advice's score callbacks read them.
 	/// </summary>
 	// [BIN:TPI-EXE:0x54D660 status advice] 0x55A620 (MetRequirements) false: 0x7BAE30 (the HUD's interface, presentation) and return; true: the sound or the panel 'EHL' (presentation), then by the career's
 	// counter +0x105C: 0 posts 0x20F (0x54D719), 1 posts 0x1C7 (0x54D6E2), any other 0x1E3 (0x54D6D2), each 0x71A930(message, locate 0, 0, variant -1, bypass 0, score -1) -> 0x718820
 	// [EXT:tpi-capability-gates] counter 0's 0x20F is not posted: its score callback 0x727D10 reads the first-hour clock 0x650890 (0xBFCC4C / 60 below FirstHour.Minutes), which OpenTPW does not tick yet (P7)
 	internal int? ThemeParkIncMissionStatusAdvice()
 	{
-		if ( TpiAdvisor == null || TpiCareer is not { } career || !ThemeParkIncMissionMet )
+		if ( TpiAdvisor is not { World: { } world } || TpiCareer is not { } career || !world.MissionRequirementsMet )
 			return null;
 		var message = StatusAdvice( career.MissionCounter );
 		if ( message == FirstMissionStatusAdvice )
@@ -43,15 +44,17 @@ public sealed partial class ParkEconomy
 	}
 
 	/// <summary>
-	/// The advisor's part of a park file's post-load step (<c>0x43F900</c>), which ends with the mission status refresh: OpenTPW runs it once a Theme Park Inc park file (the prebuilt Science
-	/// park) has been imported, after the rest of the level's set-up (<c>Level.RunThemeParkIncPostLoadStep</c>). A resumed OpenTPW park (its JSON continuation) does not run it: that is a verbatim
-	/// continuation, not a park-file load. Returns the refresh's outcome (<see cref="ThemeParkIncMissionStatusAdvice"/>).
+	/// The economy's part of a park load's post-load step (<c>0x43F900</c>), which ends with the mission status refresh. OpenTPW runs it after every load of a Theme Park Inc park: the import of a
+	/// park file (the prebuilt Science park at a new game) and the resume of an OpenTPW save (Load A Game, the pause menu's continue), as the last step of the level's build
+	/// (<c>Level.RunThemeParkIncParkLoaded</c>). A resumed park may therefore differ from one that ran on, as in the original. Returns the refresh's outcome
+	/// (<see cref="ThemeParkIncMissionStatusAdvice"/>).
 	/// </summary>
-	// [BIN:TPI-EXE:0x43FA5A post-load status refresh] the park-file loader 0x43F370 calls its post-load step 0x43F900 at 0x43F6DF, and every loader caller pushes 2 (0x74543A, 0x74550F, the
-	// PreBuilt\ path 0x74695B, 0x746B46, 0x746F4C), so it runs after every park-file load, the prebuilt included; 0x43F900's last call, after the land refresh 0x4A5E30, the obstacle refresh
-	// 0x648C90 and the park clock's rate (0x41C000 with the speed word 0xA10210), is 0x54D660 (0x43FA5A). The step's earlier calls are the park-file import's own (the land refresh is
-	// Level's set-up refresh; the control fill 0x5CFEB0 is not needed, see ThemeParkIncResearch.IsResearched) or presentation (the advisor speech's stop 0x716BF0(1) with nothing playing)
-	internal int? ThemeParkIncParkFileLoaded() => ThemeParkIncMissionStatusAdvice();
+	// [BIN:TPI-EXE:0x43FA5A post-load status refresh] the park loader 0x43F370 runs its post-load step 0x43F900 at 0x43F6DF unless its argument is 1 (0x43F6D8); every single-player load passes 2:
+	// the Load A Game of screen 9 (0x746660: ebx = 2 at 0x7466D6, the load at 0x7467E0), the PreBuilt\ path (0x74695B) and 0x74543A, 0x74550F, 0x746B46 and 0x746F4C; screen 9's online branch
+	// ([0xC65B80] == 1, 0x6A3B7D) passes 1 and skips it, gated with the online modes. 0x43F900's last call, after the land refresh 0x4A5E30, the obstacle refresh 0x648C90 and the park clock's
+	// rate (0x41C000 with the speed word 0xA10210), is 0x54D660 (0x43FA5A). The step's earlier calls are the load's own (the land refresh is the level build's refresh; the control fill 0x5CFEB0 is
+	// not needed, see ThemeParkIncResearch.IsResearched) or presentation (the advisor speech's stop 0x716BF0(1) with nothing playing)
+	internal int? ThemeParkIncParkLoaded() => ThemeParkIncMissionStatusAdvice();
 
 	/// <summary>The requirements-met advice of the career's mission counter (<c>0x54D6B8</c>): <c>0x20F</c> at 0, <c>0x1C7</c> at 1, <c>0x1E3</c> after.</summary>
 	public static int StatusAdvice( int counter ) => counter switch { 0 => FirstMissionStatusAdvice, 1 => 0x1C7, _ => ThemeParkIncMissionController.RequirementsMetAdvice };

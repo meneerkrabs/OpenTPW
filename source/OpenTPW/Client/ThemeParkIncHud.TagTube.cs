@@ -41,15 +41,16 @@ public sealed partial class ThemeParkIncHud
 
 	/// <summary>
 	/// The name an advice row's body takes: its thing's (formatter 2: the name of the type the thing had when the row was filed, <see cref="ThemeParkIncTagTubeRow.AdviceThingType"/>) or its type's
-	/// (formatter 3, the go-to argument); empty when there is none.
+	/// (formatter 3, the go-to argument's low word); the type's catalogue name in the selected language, empty when there is none.
 	/// </summary>
+	// [BIN:TPI-EXE:0x43C810 type name] the type's record +0x564, which the type loader fills (0x43DD25 -> 0x43C8A0 -> 0x43E6B0) from the OBJECT_NAMES table (the language loader's mObjectNames,
+	// 0xA0D638, 0x447125) through the Info.Id rows at 0x9A9118: the localized name, as the catalogue's DisplayName is for a Theme Park Inc type (ObjectCatalog's Theme Park Inc OBJECT_NAMES naming)
 	private string AdviceName( ThemeParkIncTagTubeRow row )
 	{
-		if ( level.Park?.Economy is not { } economy || ThemeParkIncAdviceTag.For( row.Argument ) is not { } tag )
+		if ( ThemeParkIncAdviceTag.For( row.Argument ) is not { } tag )
 			return "";
-		if ( tag.Formatter == ThemeParkIncAdviceTag.ThingNameBody )
-			return row.AdviceThingType == 0 ? "" : level.Objects.Catalog.Find( row.AdviceThingType )?.DisplayName ?? "";
-		return economy.Catalog.TryGet( unchecked( (ushort)row.GotoArgument ), out var info ) ? info.Name : "";
+		var type = tag.Formatter == ThemeParkIncAdviceTag.ThingNameBody ? row.AdviceThingType : row.GotoArgument & 0xFFFF;
+		return type == 0 ? "" : level.Objects.Catalog.Find( type )?.DisplayName ?? "";
 	}
 
 	/// <summary>Closes the tag tube window as the HUD's message 5 does (the shown row is read first).</summary>

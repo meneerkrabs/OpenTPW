@@ -68,23 +68,24 @@ public partial class Level
 	}
 
 	/// <summary>Whether this world is built from a Theme Park Inc park file (the prebuilt Science park), not resumed from an OpenTPW save.</summary>
-	private bool BuiltFromThemeParkIncParkFile =>
-		RunsThemeParkIncPostLoadStep( IsThemeParkIncSlice, resumeState != null, OriginalPark?.Save?.ThemeParkIncWorld != null );
+	private bool BuiltFromThemeParkIncParkFile => IsThemeParkIncSlice && resumeState == null && OriginalPark?.Save?.ThemeParkIncWorld != null;
 
 	/// <summary>
-	/// Whether a level's set-up runs Theme Park Inc's park-file post-load step (<c>0x43F900</c>): for a Theme Park Inc world built from a park file. A resumed OpenTPW park (its JSON
-	/// continuation) does not: it continues the saved world verbatim, and only a park file's load runs the step (the native park-file loader, which comes with the park writer, will run it
-	/// for the park files a player saves).
+	/// Whether a level's build is a load of a Theme Park Inc park, which runs the original's post-load step (<c>0x43F900</c>): the import of a park file (the prebuilt Science park at a new game)
+	/// or the resume of an OpenTPW save (Load A Game, the pause menu's continue). A Theme Park Inc world built without a park file is a new world, which the original builds without the step.
 	/// </summary>
-	internal static bool RunsThemeParkIncPostLoadStep( bool themeParkIncSlice, bool resumed, bool themeParkIncParkFile ) => themeParkIncSlice && !resumed && themeParkIncParkFile;
+	internal static bool RunsThemeParkIncParkLoaded( bool themeParkIncSlice, bool resumed, bool themeParkIncParkFile ) => themeParkIncSlice && (resumed || themeParkIncParkFile);
 
-	/// <summary>The end of a park file's post-load step (<c>0x43F900</c>): the mission status refresh (<c>0x54D660</c>), after the rest of the level's Theme Park Inc set-up.</summary>
-	// [BIN:TPI-EXE:0x43FA5A post-load status refresh] the refresh is 0x43F900's last call (ParkEconomy.ThemeParkIncParkFileLoaded); with the prebuilt's mission counter 0 it asks for 0x20F,
-	// which stays held back ([EXT:tpi-capability-gates], the first-hour clock, P7)
-	private void RunThemeParkIncPostLoadStep()
+	/// <summary>
+	/// The end of a Theme Park Inc park's load, the original's post-load step (<c>0x43F900</c>), once the level's build and a resume's restore are done. Today it is the economy's part
+	/// (<see cref="ParkEconomy.ThemeParkIncParkLoaded"/>: the mission status refresh, the step's last call); the step's other load-time work joins it here, in the original's order.
+	/// </summary>
+	// [BIN:TPI-EXE:0x43FA5A post-load status refresh] every single-player load runs the step (Load A Game: 0x7467E0 with ebx = 2 from 0x7466D6; the PreBuilt\ path 0x74695B; see
+	// ParkEconomy.ThemeParkIncParkLoaded); with the prebuilt's mission counter 0 it asks for 0x20F, which stays held back ([EXT:tpi-capability-gates], the first-hour clock, P7)
+	private void RunThemeParkIncParkLoaded( bool resumed )
 	{
-		if ( BuiltFromThemeParkIncParkFile )
-			Park?.Economy.ThemeParkIncParkFileLoaded();
+		if ( RunsThemeParkIncParkLoaded( IsThemeParkIncSlice, resumed, OriginalPark?.Save?.ThemeParkIncWorld != null ) )
+			Park?.Economy.ThemeParkIncParkLoaded();
 	}
 
 	/// <summary>Gives the park's economy (also one a load put in place) this level as the world of its Theme Park Inc mission controller and cutscene thing, and of the thing types its advice rows name.</summary>

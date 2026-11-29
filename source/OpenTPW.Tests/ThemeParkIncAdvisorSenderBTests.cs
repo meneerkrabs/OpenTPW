@@ -84,37 +84,59 @@ public sealed class ThemeParkIncAdvisorSenderBTests : ThemeParkIncScienceTestBas
 
 	[DataTestMethod]
 	[DataRow( true, false, true, true, DisplayName = "the prebuilt Science park's import" )]
-	[DataRow( true, true, true, false, DisplayName = "a JSON resume of that park" )]
-	[DataRow( true, false, false, false, DisplayName = "a Theme Park Inc world without a park file" )]
+	[DataRow( true, true, false, true, DisplayName = "a resume of an OpenTPW save (Load A Game)" )]
+	[DataRow( true, false, false, false, DisplayName = "a new Theme Park Inc world without a park file" )]
+	[DataRow( false, true, false, false, DisplayName = "a Theme Park World resume" )]
 	[DataRow( false, false, true, false, DisplayName = "a Theme Park World level" )]
-	public void OnlyAParkFileImportRunsThePostLoadStep( bool themeParkIncSlice, bool resumed, bool parkFile, bool runs ) =>
-		Assert.AreEqual( runs, Level.RunsThemeParkIncPostLoadStep( themeParkIncSlice, resumed, parkFile ), "0x43F900 runs after a park file's load (0x43F6DF), not on a verbatim continuation" );
+	public void EveryThemeParkIncParkLoadRunsThePostLoadStep( bool themeParkIncSlice, bool resumed, bool parkFile, bool runs ) =>
+		Assert.AreEqual( runs, Level.RunsThemeParkIncParkLoaded( themeParkIncSlice, resumed, parkFile ), "0x43F900 runs after every single-player load (0x43F6DF; Load A Game 0x7467E0 passes 2)" );
 
 	[TestMethod]
-	public void ThePostLoadStepEndsWithTheStatusRefresh()
+	public void ThePrebuiltParksLoadAsksForTheFirstMissionsAdviceOnly()
 	{
 		var economy = ScienceEconomy();
 		var counter = economy.TpiCareer!.MissionCounter;
 		Assert.AreEqual( 0, counter, "the prebuilt park starts a new career at mission 0" );
 		int? expected = economy.ThemeParkIncMissionMet ? ParkEconomy.StatusAdvice( counter ) : null;
-		Assert.AreEqual( expected, economy.ThemeParkIncParkFileLoaded(), "0x43FA5A: the step's last call is 0x54D660" );
+		Assert.AreEqual( expected, economy.ThemeParkIncParkLoaded(), "0x43FA5A: the step's last call is 0x54D660" );
 		Assert.IsFalse( economy.TpiAdvisor!.Queue.Any( slot => slot.Valid && slot.Message is 0x20F or 0x1C7 or 0x1E3 ),
 			"at mission 0 the refresh asks for 0x20F at most, which waits for the first-hour clock (P7)" );
 	}
 
+	[DataTestMethod]
+	[DataRow( 0, null )]
+	[DataRow( 1, 0x1C7 )]
+	[DataRow( 2, 0x1E3 )]
+	public void AResumedParksLoadRunsTheStatusRefresh( int counter, int? queued )
+	{
+		var economy = ScienceEconomy();
+		var career = economy.TpiCareer!;
+		career.Restore( career.Capture() with { MissionCounter = counter } );
+		var resumed = ParkSaveFile.Restore( ParkSaveFile.Deserialize( System.Text.Encoding.UTF8.GetBytes( ParkSaveFile.Serialize( economy ) ) ), economy.Settings, economy.Catalog );
+		Assert.AreEqual( counter, resumed.TpiCareer!.MissionCounter );
+		resumed.TpiAdvisor!.World = new AdviceWorld( true );
+		Assert.AreEqual( ParkEconomy.StatusAdvice( counter ), resumed.ThemeParkIncParkLoaded(), "the requirements met: the counter's advice" );
+		Assert.AreEqual( queued, resumed.TpiAdvisor.Queue.Where( slot => slot.Valid && slot.Message is 0x20F or 0x1C7 or 0x1E3 ).Select( slot => (int?)slot.Message ).SingleOrDefault(),
+			"Load A Game runs 0x43F900 (0x7467E0), so a resumed park posts the requirements-met advice; 0x20F waits for the first-hour clock" );
+		var unmet = ParkSaveFile.Restore( ParkSaveFile.Deserialize( System.Text.Encoding.UTF8.GetBytes( ParkSaveFile.Serialize( economy ) ) ), economy.Settings, economy.Catalog );
+		unmet.TpiAdvisor!.World = new AdviceWorld( false );
+		Assert.IsNull( unmet.ThemeParkIncParkLoaded(), "0x55A620 false: nothing" );
+	}
+
 	[TestMethod]
-	public void TheLevelRunsThePostLoadStepLastInItsThemeParkIncSetUp()
+	public void TheLevelRunsThePostLoadStepAtTheEndOfItsBuild()
 	{
 		var directory = new DirectoryInfo( AppContext.BaseDirectory );
 		while ( directory != null && !File.Exists( Path.Combine( directory.FullName, "source", "OpenTPW", "World", "Level.cs" ) ) )
 			directory = directory.Parent;
 		var text = File.ReadAllText( Path.Combine( directory?.FullName ?? throw new DirectoryNotFoundException( "source/OpenTPW" ), "source", "OpenTPW", "World", "Level.cs" ) );
-		var start = text.IndexOf( "SetupThemeParkIncStaff();", StringComparison.Ordinal );
-		Assert.IsTrue( start >= 0, "the level's Theme Park Inc set-up" );
-		var end = text.IndexOf( '}', start );
-		var calls = text[start..end].Split( '\n' ).Select( line => line.Trim() ).Where( line => line.Length > 0 ).ToArray();
-		Assert.AreEqual( "RunThemeParkIncPostLoadStep();", calls[^1], "0x43F900 ends the park file's load, after the world's set-up" );
-		Assert.AreEqual( "AttachThemeParkIncMissionWorld();", calls[^2], "the refresh reads the mission's requirements through the attached mission world" );
+		const string Call = "RunThemeParkIncParkLoaded( resumed: resume != null );";
+		var call = text.IndexOf( Call, StringComparison.Ordinal );
+		Assert.IsTrue( call >= 0 && text.IndexOf( Call, call + 1, StringComparison.Ordinal ) < 0, "one call, in the level's build" );
+		var entities = text.IndexOf( "foreach ( var progress in SetupEntities() )", StringComparison.Ordinal );
+		var restore = text.IndexOf( "RestoreResumeSimulationSteps( resume )", StringComparison.Ordinal );
+		Assert.IsTrue( entities >= 0 && restore > entities && call > restore,
+			"0x43F900 ends the load: after the Theme Park Inc set-up (which attaches the mission world) and after a resume's restore" );
 	}
 
 	[DataTestMethod]

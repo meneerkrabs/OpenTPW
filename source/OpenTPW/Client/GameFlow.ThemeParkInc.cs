@@ -41,7 +41,13 @@ internal sealed partial class GameFlow
 	{
 		var frontEnd = IncFrontEnd;
 		ThemeParkIncCareer? career;
-		try { career = LoadThemeParkIncPlayerCareer( zone ); }
+		try
+		{
+			career = LoadThemeParkIncPlayerCareer( zone );
+			// the advisor's schema is read before the Personnel File is torn down, so a missing or damaged one is refused here, as a continued park's is (QueueScienceContinuation),
+			// rather than inside the park's build (ThemeParkIncAdvisorSettings.Schema)
+			_ = ThemeParkIncAdvisorSettings.Schema;
+		}
 		catch ( Exception error ) when ( error is IOException or InvalidDataException or UnauthorizedAccessException or NotSupportedException )
 		{
 			if ( frontEnd == null )

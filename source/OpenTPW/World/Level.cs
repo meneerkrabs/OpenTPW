@@ -467,6 +467,8 @@ public partial class Level : IDisposable
 				yield return 0.95f;
 			}
 		}
+		// the end of a Theme Park Inc park's load (a park file's import or a resume): the original's post-load step 0x43F900
+		RunThemeParkIncParkLoaded( resumed: resume != null );
 		// [EXT:online-coop-snapshot-join] a join's session state, before the park's first frame
 		if ( joinRestore is { } joined )
 		{
@@ -734,7 +736,6 @@ public partial class Level : IDisposable
 				SeedThemeParkIncCurrentObstacle();
 				SeedThemeParkIncHqAndLab();
 				AttachThemeParkIncMissionWorld();
-				RunThemeParkIncPostLoadStep();
 			}
 			yield return 0.95f;
 			// [EXT:tpi-park-open] the Theme Park Inc park runs no gate commands: its gate script is not traced, so the economy neither drives nor closes the park door

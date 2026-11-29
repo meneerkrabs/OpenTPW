@@ -197,6 +197,21 @@ public class ThemeParkIncNativeParkTests : ThemeParkIncScienceTestBase
 		target.MechanicCursor = from.MechanicCursor;
 	}
 
+	private sealed class RecordedSteps : IThemeParkIncNativeLoadSteps
+	{
+		public List<string> Calls { get; } = new();
+		public void BeforePayload( ParkEconomy economy ) => Calls.Add( $"before {economy.Turn}" );
+		public void AfterPayload( ParkEconomy economy ) => Calls.Add( $"after {economy.Turn} {economy.World.State:X8}" );
+	}
+
+	[TestMethod]
+	public void TheLoadPathsOtherStepsRunBeforeAndAfterThePayload()
+	{
+		var steps = new RecordedSteps();
+		ThemeParkIncNativePark.Import( ScienceEconomy(), ThemeParkIncSavePayload.Read( PrebuiltPayload() ), steps );
+		CollectionAssert.AreEqual( new[] { "before 0", "after 74 AF76C41D" }, steps.Calls );
+	}
+
 	// ---- what N2 refuses ----
 
 	[TestMethod]

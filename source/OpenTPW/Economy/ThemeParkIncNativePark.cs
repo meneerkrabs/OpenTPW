@@ -46,7 +46,8 @@ public static class ThemeParkIncNativePark
 	/// builds it). Returns the evidence lines. Refused, before anything changes, when the file holds a person (the person serializer is phase N6/N7), a world state other than 0, a gate word
 	/// other than 0 or 1, or a calendar that is not the turn's (or the constructor's at turn 0).
 	/// </summary>
-	public static IReadOnlyList<string> Import( ParkEconomy economy, ThemeParkIncSavePayload file )
+	/// <param name="steps">The load path's steps other ports own (<see cref="IThemeParkIncNativeLoadSteps"/>); null runs none.</param>
+	public static IReadOnlyList<string> Import( ParkEconomy economy, ThemeParkIncSavePayload file, IThemeParkIncNativeLoadSteps? steps = null )
 	{
 		ArgumentNullException.ThrowIfNull( economy );
 		ArgumentNullException.ThrowIfNull( file );
@@ -72,6 +73,8 @@ public static class ThemeParkIncNativePark
 		if ( missionState != null && !ThemeParkIncMissionController.IsValid( missionState ) )
 			throw new InvalidDataException( $"The park file's mission controller state is {missionState.State}, which the controller does not have." );
 
+		// [BIN:TPI-EXE:0x43F6BF payload load] the load path 0x43F370 tears the old world down and resets its systems (0x648EB0, the pool init 0x648DF0, 0x4657F0 .. 0x4F8530), then reads the payload 0x43FAD0
+		steps?.BeforePayload( economy );
 		// [BIN:TPI-EXE:0x64A4D3 game tick] mGameTick is world +0x1EAB40, the turn the calendar step and every stamp count from
 		economy.StartAtOriginalTurn( variables.GameTick );
 		economy.PendingInitialDay = pendingDay;
@@ -104,6 +107,8 @@ public static class ThemeParkIncNativePark
 			evidence.Add( $"Mechanic HQ cursor loaded: thing {thing}." );
 		}
 		evidence.Add( "Carried until their phases: the object controls, the arrival block, the map, the other things' bodies and every engine block (a level imports the objects, special rides, research and current obstacle from the same file)." );
+		// [BIN:TPI-EXE:0x43F6DF post-load] after the payload the load path runs the fix-ups 0x43F900
+		steps?.AfterPayload( economy );
 		return evidence;
 	}
 

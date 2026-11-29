@@ -1,6 +1,24 @@
 namespace OpenTPW;
 
 /// <summary>
+/// The steps of the original's load path that other ports own, called by the native loader at the points the original runs them (<see cref="ThemeParkIncNativePark.Import"/>). Phase N2
+/// defines the call sites only; the ports that implement them are on their own branches:
+/// <list type="bullet">
+/// <item><see cref="BeforePayload"/>: what the load path resets before the payload loader <c>0x43FAD0</c> (the advisor's scan statics, advisor P3, start at 0 in a native load);</item>
+/// <item><see cref="AfterPayload"/>: the post-load fix-ups <c>0x43F900</c> after the payload (the advisor's status refresh, advisor P5).</item>
+/// </list>
+/// The navigator's save and load re-route (<c>0x609B55</c>, NV5's <c>ThemeParkIncNativeWalk.LoadAll</c>, decision N-1) runs per person in file order after the map load; it has no call site
+/// here because a park file with a person is refused until phases N6 and N7 (<see cref="ThemeParkIncNativePark.Import"/>).
+/// </summary>
+public interface IThemeParkIncNativeLoadSteps
+{
+	/// <summary>Before the payload is read (the load path <c>0x43F370</c> before <c>0x43FAD0</c>).</summary>
+	void BeforePayload( ParkEconomy economy );
+	/// <summary>After the payload is read (<c>0x43F900</c>, called at <c>0x43F6DF</c>).</summary>
+	void AfterPayload( ParkEconomy economy );
+}
+
+/// <summary>
 /// What Theme Park Inc's own save and load do to a park beyond the bytes they move (docs/reverse/TPI-PARK-WRITER.md, N2): the save's two hooks, the thing pool a load rebuilds, and the live
 /// state a native load leaves different from the park that was saved. The native loader (<see cref="ThemeParkIncNativePark"/>) and the continuation oracle's reference (T2) both use this
 /// class, so the two cannot drift apart.

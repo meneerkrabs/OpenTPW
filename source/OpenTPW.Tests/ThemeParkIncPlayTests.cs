@@ -490,6 +490,29 @@ public class ThemeParkIncPlayTests
 		}
 	}
 
+	/// <summary>
+	/// The native guests' sex comes from the banks' ESP header byte 0x10D read without loading a bank (GuestSpriteAtlas.ReadThemeParkIncGenders, at the level's load whether or not sprites are drawn): the
+	/// same answer as the loaded banks' header, in the same order, for every generation and every theme's costumes.
+	/// </summary>
+	[TestMethod]
+	public void TheGuestBanksGendersAreReadFromTheEspHeadersAlone()
+	{
+		UseTpiData();
+		var (generations, _) = GuestSpriteAtlas.ReadThemeParkIncGenders( "science" );
+		// [DATA:esprites.wad/Generic/{Kids,Parents,Grandparents}/SPR_xx.ESP] byte 0x10D: BD 0, GB 1, GK 1, KB 0; FA 0, MO 1; GM 1, GR 0
+		CollectionAssert.AreEqual( new[] { false, true, true, false }, generations[0] );
+		CollectionAssert.AreEqual( new[] { false, true }, generations[1] );
+		CollectionAssert.AreEqual( new[] { true, false }, generations[2] );
+		for ( var generation = 0; generation < 3; generation++ )
+			CollectionAssert.AreEqual( GuestSpriteAtlas.LoadThemeParkIncGeneration( generation ).Select( pair => pair.Body.Animations.FlagB != 0 ).ToArray(), generations[generation], $"generation {generation}" );
+		foreach ( var theme in new[] { "science", "water", "arabian" } )
+		{
+			var (_, costumes) = GuestSpriteAtlas.ReadThemeParkIncGenders( theme );
+			Assert.IsTrue( costumes.Length > 0, theme );
+			CollectionAssert.AreEqual( GuestSpriteAtlas.LoadCostumes( theme ).Select( atlas => atlas.Animations.FlagB != 0 ).ToArray(), costumes, theme );
+		}
+	}
+
 	[TestMethod]
 	public void RetailGuestBodiesAndHeadsPairWithinEachGeneration()
 	{

@@ -58,6 +58,22 @@ public class UiLayoutFollowupTests
 		Assert.IsTrue( ParkHud.IsGaugeRow( ParkHud.ObjectRowKind.Winners ) );
 	}
 
+	/// <summary>
+	/// Theme Park Inc shows no winners gauge: its twin of 0x4e1f20 (0x5E71B0) has no caller, so a Theme Park Inc park's sideshow window leaves row 1 blank; the other rows and the shop and ride windows are
+	/// Theme Park World's.
+	/// </summary>
+	[TestMethod]
+	public void AThemeParkIncSideshowWindowHasNoWinnersRow()
+	{
+		var kinds = ParkHud.RowKinds( (int)BuildCategory.Sideshows, themeParkInc: true );
+		var labels = ParkHud.RowLabels( (int)BuildCategory.Sideshows, themeParkInc: true );
+		Assert.AreEqual( (ParkHud.ObjectRowKind.None, UIStrings.Blank), (kinds[1], labels[1]) );
+		CollectionAssert.AreEqual( ParkHud.RowKinds( (int)BuildCategory.Sideshows ).Where( ( _, row ) => row != 1 ).ToArray(), kinds.Where( ( _, row ) => row != 1 ).ToArray() );
+		CollectionAssert.AreEqual( ParkHud.RowLabels( (int)BuildCategory.Sideshows ).Where( ( _, row ) => row != 1 ).ToArray(), labels.Where( ( _, row ) => row != 1 ).ToArray() );
+		foreach ( var category in new[] { (int)BuildCategory.Rides, (int)BuildCategory.Shops } )
+			Assert.AreSame( ParkHud.RowKinds( category ), ParkHud.RowKinds( category, themeParkInc: true ) );
+	}
+
 	[TestMethod]
 	public void TheRightClickLeavesAScreenOnlyWithTheOption()
 	{

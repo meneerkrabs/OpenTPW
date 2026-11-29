@@ -13,8 +13,9 @@ the game thread's x87 control word 0x7F (24-bit significand); the callees outsid
 - the use routine 0x6118D0 with its payment step 0x6126D0, its outcome 0x612740 and the match step 0x611DA0 over random guests, type words (kinds, effects, ingredients, appearance, relief),
   thing words, ratings and preferences: the clamped adder 0x60D0D0, _ftol, the world generator, the sprite draws 0x690370/0x6902F0 over a set-up bank table, the reseed 0x649430, the speed term
   0x60B3F0, the thing words and the photo booth word native; the income and cost bookings, the sound, the customer, the records 0x5AEDE0, the thoughts, the spot animation, the gender, the rating, the
-  goods cost, the models, the analyser counters, the toilet wear and the ring 0x5E61D0 recorded. Every meter, word and the draws are compared with ThemeParkIncUseRoutine. The gated parts are left
-  out of the inputs: a primed toilet (+0x3C) and the toilet prank's +0x29C (phase P4), and the analyser counters, the ring 0x5E61D0 and the toilet wear are recorded but not compared.
+  goods cost, the models, the analyser counters, the toilet wear, the winners ring 0x5E61D0, the prank message and the particle recorded. Every meter, word and the draws are compared with
+  ThemeParkIncUseRoutine. Phase P4a adds the toilet prank to the inputs: a primed toilet (the thing's +0x3C, cleared by 0x613AF0 natively) and the pending prank +0x29C, with the victim's message,
+  its BigHappinessChange and illness 95, and the priming; the winners ring 0x5E61D0 is compared; the analyser counters, the models and the victim's particle 0x26 are recorded but not compared.
 
 Usage: python3 -I tools/ppc-analysis/oracle_x86/tpi_guest_visit_oracle.py [cases]
 """
@@ -468,7 +469,19 @@ def port_use(g: dict, t: dict, w: dict, s: dict, sc: dict, world: World) -> list
             g['declined'] += 1
         g['words'][2] = 33.0
     if t['relief']:
-        calls.append(('wear', byte(g['toilet'])))
+        if g['primed']:
+            calls.append(('wear', 2000))
+            calls.append(('post', 2, g['primed']))
+            g['primed'] = 0
+            g['happiness'] = add(g['happiness'], -float(s['big']))
+            g['illness'] = 95.0
+        else:
+            calls.append(('wear', byte(g['toilet'])))
+        if g['w29c']:
+            g['primed'] = g['id']
+            g['w29c'] = 0
+            g['happiness'] = add(g['happiness'], 1.0)
+            calls.append(('thought', 0x15))
         if byte(g['illness']) > 90:
             g['illness'] = 0.0
             change = -50
@@ -514,6 +527,7 @@ def port_use(g: dict, t: dict, w: dict, s: dict, sc: dict, world: World) -> list
             calls.append(('record', 0xF + appearance, value))
     elif kind == 2:
         calls.append(('record', 0x14, value))
+    calls.append('winner')
     if kind == 2:
         calls.append(('thought', 5))
     return calls
@@ -526,7 +540,8 @@ def use_rounds(image: Image, rng: random.Random, cases: int) -> int:
     bad = 0
     calls: list = []
     sc: dict = {}
-    gated = ('analyser', 'ring', 'models')
+    gated = ('analyser', 'models', 'particle')
+    covered = {'victim': 0, 'primed': 0, 'winner': 0}
 
     def rec(name, pop, arg=None, value=None):
         def stub(sb: Sandbox):
@@ -535,27 +550,32 @@ def use_rounds(image: Image, rng: random.Random, cases: int) -> int:
         return stub
 
     def wear(sb: Sandbox):
-        calls.append(('wear', sb.arg(0) & 0xFF))
+        calls.append(('wear', sb.arg(0)))
+        return 0, 4
+
+    def post(sb: Sandbox):
+        template = sb.arg(0)
+        calls.append(('post', sb.read(template + 0xC, 'I'), sb.read(template + 8, 'H')))
         return 0, 4
 
     stubs = {0x4022F2: lambda sb: (sc['typeobj'], 0), 0x40C1D0: lambda sb: (sc['typeobj'], 4), 0x40A641: rec('income', 4, (0,)),
              0x408F71: lambda sb: (calls.append(('sound', sb.arg(1))), (0, 8))[1], 0x40B947: rec('customer', 0), 0x40AE89: lambda sb: (0x6000, 0),
              0x4078BA: lambda sb: (sc['param'], 0), 0x40144C: lambda sb: (sc['analyser'], 0), 0x40B6E5: lambda sb: (calls.append(('record', sb.arg(0), sb.arg(1) & 0xFF)), (0, 8))[1],
-             0x40C392: rec('ring', 0), 0x4071EE: lambda sb: (calls.append(('thought', sb.arg(0))), (0, 8))[1], 0x403062: lambda sb: (sc['rating'], 4),
+             0x40C392: rec('winner', 0), 0x40B76C: post, 0x406A5F: lambda sb: (calls.append(('particle', sb.arg(0))), (0, 12))[1], 0x4071EE: lambda sb: (calls.append(('thought', sb.arg(0))), (0, 8))[1], 0x403062: lambda sb: (sc['rating'], 4),
              0x402608: rec('cost', 4, (0,)), 0x40C45A: lambda sb: (sc['goods'], 0), 0x404A61: rec('models', 0, value=0x5000), 0x407E96: wear,
              0x404F52: lambda sb: (int(sc['worn']), 0), 0x404DB3: lambda sb: (calls.append(('spot', sb.arg(0))), (0, 4))[1], 0x40BEA1: lambda sb: (int(sc['female']), 0),
              0x408F5D: rec('analyser', 0), 0x4075B3: rec('analyser', 0), 0x405BAF: rec('analyser', 0), LOG: lambda sb: (0, 0)}
     ranges = [(0x6118D0, 0x611BF2), (0x611DA0, 0x612013), (0x6126D0, 0x61271B), (0x612740, 0x6136EA), (0x60D0D0, 0x60D109), (0x6493E0, 0x649415), (0x6375C0, 0x6375CD),
               (0x86FAB0, 0x86FAD7), (0x5E6220, 0x5E6227), (0x5E6200, 0x5E6207), (0x5E7510, 0x5E7517), (0x5E7450, 0x5E7457), (0x5E8EE0, 0x5E8EEE), (0x690370, 0x6903AB),
-              (0x6902F0, 0x690315), (0x649430, 0x64943D), (0x60B3F0, 0x60B42C)]
+              (0x6902F0, 0x690315), (0x649430, 0x64943D), (0x60B3F0, 0x60B42C), (0x613AF0, 0x613AFC)]
     state = Sandbox(image, ranges + thunks(0x4080E9, 0x402932, 0x40A92F, 0x408A67, 0x40A150, 0x405B96, 0x405B28, 0x4097E6, 0x40A2B3, 0x402680, 0x403508, 0x406BBD, 0x409DC7,
-                                           0x407E0A, 0x40A74F, 0x409FED), stubs=stubs, budget=20000)
+                                           0x407E0A, 0x40A74F, 0x409FED, 0x40B6FE), stubs=stubs, budget=20000)
     for _ in range(cases * 25):
         state.reset()
         state.set_fpcw(CONTROL_WORD)
         calls.clear()
         s = {'small': 5, 'medium': rng.choice([15, 10]), 'vomit': rng.choice([10, 4]), 'perfect_match': 5, 'good_match': 15, 'ok_match': 40, 'perfect': 25, 'good_ride': 15, 'ok': 5,
-             'vgood': rng.choice([24, 10]), 'good_band': 14, 'poor': 5, 'vpoor': rng.choice([1, -20]), 'complain': rng.choice([20, 50])}
+             'vgood': rng.choice([24, 10]), 'good_band': 14, 'poor': 5, 'vpoor': rng.choice([1, -20]), 'complain': rng.choice([20, 50]), 'big': rng.choice([25, 40])}
         kind = rng.choice([0, 1, 1, 2, 2, 3])
         t = {'kind': kind, 'c0': rng.choice([0, 0x17]), 'fatigue': rng.choice([0, 5, -3]), 'thirst': rng.choice([0, 0, 10, 30]), 'hunger': rng.choice([0, 0, 10, 25]),
              'vomit': rng.choice([0, 5]), 'happiness': rng.choice([0, 10, -5]), 'litter': rng.choice([0, 10]), 'toilet': rng.choice([0, 15]), 'ingredient': rng.choice([0, 0, 1, 2, 3, 4]),
@@ -569,14 +589,15 @@ def use_rounds(image: Image, rng: random.Random, cases: int) -> int:
              'join': f32(rng.choice([20.0, 50.0, 80.0])), 'b21b': rng.choice([0, 1, 1, 1]), 'visits': [rng.randrange(0, 5) for _ in range(4)], 'history': [rng.randrange(0, 90) for _ in range(4)],
              'preferred': rng.choice([10, 40, 60, 90]), 'generation': rng.choice([0, 1, 2]), 'umbrella': rng.choice([0, 0, 2, 4]), 'boost': rng.randrange(0, 0x10000),
              'category': rng.choice([0, 1, 2, 6]), 'variant': 0, 'words': [f32(rng.choice([0.0, 50.0, 99.0])) for _ in range(5)], 'speed': 0, 'balloon': 0, 'countdown': 0,
-             'colour': 0, 'umbrella_colour': 0, 'succeeded': 0, 'w208': 7, 'declined': 0}
+             'colour': 0, 'umbrella_colour': 0, 'succeeded': 0, 'w208': 7, 'declined': 0, 'primed': rng.choice([0, 0, 0, rng.randrange(1, 0x4000)]), 'w29c': rng.choice([0, 0, 1])}
         sc.update(param=rng.choice([0, 1, 300]), rating=rng.choice([0, 30, 55, 90, 256 + 50]), goods=rng.choice([0, 7]), worn=rng.random() < 0.3, female=rng.random() < 0.5,
                   counts={0: rng.choice([1, 2, 4]), 6: rng.choice([1, 3])})
         seed = rng.randrange(0, 1 << 32)
         world = state.object(0x1EAC00, {SEED: ('I', seed)})
         state.write(WORLD_POINTER, 'I', world)
         state.write(0xAA1484, 'I', world)
-        for address, value in ((0xA01A78, s['small']), (0xA01A7C, s['medium']), (0xA01A84, s['vomit']), (0xA01B1C, s['vgood']), (0xA01B20, s['good_band']), (0xA01B24, s['poor']),
+        state.write(0xA09728, 'I', 0x7100000)
+        for address, value in ((0xA01A78, s['small']), (0xA01A7C, s['medium']), (0xA01A80, s['big']), (0xA01A84, s['vomit']), (0xA01B1C, s['vgood']), (0xA01B20, s['good_band']), (0xA01B24, s['poor']),
                                (0xA01B28, s['vpoor']), (0xA01B2C, s['perfect_match']), (0xA01B30, s['good_match']), (0xA01B34, s['ok_match']), (0xA01B38, s['perfect']),
                                (0xA01B3C, s['good_ride']), (0xA01B40, s['ok']), (0xA01B44, s['complain'])):
             state.write(address, 'I', value & MASK)
@@ -592,11 +613,11 @@ def use_rounds(image: Image, rng: random.Random, cases: int) -> int:
                                              0x21C: ('I', t['appearance']), 0x228: ('I', t['salt']), 0x22C: ('I', t['fat']), 0x230: ('I', t['ice']), 0x234: ('I', t['sugar']),
                                              0x600: ('I', kind)})
         history = state.object(0x700)
-        ride = state.object(0x200, {0x0: ('H', 0x2A), 0x2C: ('I', 0x7000), 0x42: ('H', 1 if t['relief'] else 0), 0x88: ('I', w['cost']), 0x8C: ('B', w['quality']),
+        ride = state.object(0x200, {0x0: ('H', 0x2A), 0x2C: ('I', 0x7000), 0x3C: ('H', g['primed']), 0x42: ('H', 1 if t['relief'] else 0), 0x88: ('I', w['cost']), 0x8C: ('B', w['quality']),
                                     0x94: ('I', w['price']), 0x98: ('B', w['amount']), 0x9C: ('I', 50), 0x130: ('I', history)})
         guest_fields = {0x0: ('H', g['id']), 0x2: ('B', 1), 0x5: ('B', 3), 0x7: ('B', 4), 0x30: ('I', g['variant']), 0x34: ('I', g['category']), 0xD6: ('H', 0), 0xD8: ('H', g['boost']),
                         0x1B4: ('I', g['fee']), 0x1C0: ('I', g['purse']), 0x1C4: ('I', g['spent']), 0x21B: ('B', g['b21b']), 0x208: ('H', g['w208']), 0x238: ('I', g['umbrella']),
-                        0x2A4: ('I', g['generation']), 0x2A8: ('B', g['preferred'])}
+                        0x2A4: ('I', g['generation']), 0x2A8: ('B', g['preferred']), 0x29C: ('I', g['w29c'])}
         for name, offset in GUEST_METERS.items():
             guest_fields[offset] = ('f', g[name])
         for k in range(4):
@@ -614,21 +635,26 @@ def use_rounds(image: Image, rng: random.Random, cases: int) -> int:
                       balloon=int(state.read(guest + 0x294, 'I') != 0), countdown=state.read(guest + 0x298, 'I'), colour=state.read(guest + 0x2A0, 'I'),
                       umbrella=state.read(guest + 0x238, 'I'), umbrella_colour=state.read(guest + 0x244, 'I'), category=state.read(guest + 0x34, 'I'),
                       variant=state.read(guest + 0x30, 'I'), w208=state.read(guest + 0x208, 'H'), declined=state.read(history + 0x4C8, 'I'), seed=state.read(world + SEED, 'I'),
-                      calls=native_calls)
+                      primed=state.read(ride + 0x3C, 'H'), w29c=state.read(guest + 0x29C, 'I'), calls=native_calls)
         replica = World(seed)
         port_g = {key: (list(value) if isinstance(value, list) else value) for key, value in g.items()}
         port_g['history'] = list(g['history'])
         port_calls = port_use(port_g, t, w, s, sc, replica)
+        covered['victim'] += int(('post', 2, g['primed']) in native_calls and ('particle', 0x26) in calls)
+        covered['primed'] += int(t['relief'] and g['w29c'] == 1 and state.read(ride + 0x3C, 'H') == g['id'])
+        covered['winner'] += int('winner' in native_calls)
         port = {name: port_g[name] for name in GUEST_METERS if name != 'join'}
         port.update(purse=port_g['purse'], spent=port_g['spent'], b21b=port_g['b21b'], succeeded=port_g['succeeded'], visits=port_g['visits'], history=port_g['history'],
                     words=port_g['words'], boost=port_g['boost'], speed=port_g['speed'] if (t['relief'] or t['appearance'] == 3) else 0, balloon=port_g['balloon'],
                     countdown=port_g['countdown'], colour=port_g['colour'], umbrella=port_g['umbrella'], umbrella_colour=port_g['umbrella_colour'],
-                    category=port_g['category'], variant=port_g['variant'], w208=port_g['w208'], declined=port_g['declined'], seed=replica.state, calls=port_calls)
+                    category=port_g['category'], variant=port_g['variant'], w208=port_g['w208'], declined=port_g['declined'], seed=replica.state, primed=port_g['primed'],
+                    w29c=port_g['w29c'], calls=port_calls)
         if native != port:
             bad += 1
             if bad <= 5:
                 diff = {key: (native[key], port[key]) for key in native if native[key] != port[key]}
                 print(f'use t {t} w {w} sc {sc}: {diff}')
+    print(f'use routine branches reached: {covered}')
     return bad
 
 

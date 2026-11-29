@@ -29,6 +29,15 @@ public sealed class ThemeParkIncNativeVisitTests
 		public void ThemeParkIncTakings( IRideVisitorBridge attraction, int fee ) => Log.Add( $"takings {fee}" );
 		public void ThemeParkIncCustomer( IRideVisitorBridge attraction ) => Log.Add( "customer" );
 		public void ThemeParkIncCostBooked( IRideVisitorBridge attraction, int amount ) => Log.Add( $"cost {amount}" );
+		public void ThemeParkIncWinner( IRideVisitorBridge attraction ) => Log.Add( "winner" );
+		public int Primed;
+		public readonly List<(Guest Victim, int Prankster)> Victims = new();
+		public int ThemeParkIncPrimedBy( IRideVisitorBridge attraction ) => Primed;
+		public void PrimeThemeParkIncToilet( IRideVisitorBridge attraction, int guestId )
+		{
+			Primed = guestId;
+			Log.Add( $"primed {guestId}" );
+		}
 		public int ThemeParkIncGoodsCost( IRideVisitorBridge attraction ) => 7;
 		public void ThemeParkIncRideAdmitted( IRideVisitorBridge attraction ) => Log.Add( "admitted" );
 		public void PriceTested( int category, int value ) => Records.Add( (category, value) );
@@ -112,7 +121,7 @@ public sealed class ThemeParkIncNativeVisitTests
 		} ) );
 		CollectionAssert.IsSubsetOf( new[] { 16, 17, 20, 19 }, states, "being loaded, waiting for the script, under its control, being unloaded" );
 		Assert.AreEqual( (88, 12), (guest.Money, tpi.FeesPaid), "0x6126D0: the purse falls and +0x1C4 rises by the fee" );
-		CollectionAssert.AreEqual( new[] { "admitted", "takings 12", "customer" }, payments.Log, "state 20's events, then the payment step and the customer" );
+		CollectionAssert.AreEqual( new[] { "admitted", "takings 12", "customer", "winner" }, payments.Log, "state 20's events, then the payment step, the customer and the winner (0x5E61D0)" );
 		Assert.AreEqual( (1, 1), (tpi.Byte21B, tpi.Words1EC[0]), "a win byte of 100 always wins the roll; a ride (WhichUIType 0) raises +0x1EC" );
 		Assert.IsTrue( tpi.UseSucceeded );
 		CollectionAssert.AreEqual( new[] { (int)Thing, 0, 0, 0 }, guest.UsedHistory );
@@ -185,7 +194,7 @@ public sealed class ThemeParkIncNativeVisitTests
 		CollectionAssert.AreEqual( new[] { 35f, 35f, 0f, 0f, 15f }, tpi.Words2D0.Select( BitConverter.Int32BitsToSingle ).ToArray(), "+0x2D0 .. +0x2E0" );
 		Assert.AreEqual( (true, 127u, 2), (tpi.HoldsBalloon, tpi.BalloonCountdown, tpi.BalloonColour), "the balloon: 50 × 255 / 100 and the colour draw" );
 		Assert.AreEqual( (true, 0, 1), (tpi.UseSucceeded, tpi.Words1EC[0], tpi.Words1EC[1]) );
-		CollectionAssert.AreEqual( new[] { "takings 12", "customer", "cost 7" }, payments.Log );
+		CollectionAssert.AreEqual( new[] { "takings 12", "customer", "cost 7", "winner" }, payments.Log, "a successful use of any kind raises the winners ring (0x611ACB)" );
 		CollectionAssert.AreEqual( new[] { (0xC, 200), (0x10, 200) }, payments.Records, "3 × (100 − 50) + 50 by the ingredient (Salt: 0xC) and the appearance (a balloon: 0x10)" );
 		Assert.AreEqual( 0, payments.Declined );
 		Assert.AreEqual( (ThemeParkIncGuestStates.SpotAnimation, 7), (tpi.State, tpi.Mode), "the mood above HappyDiffForVGood: a male parent's animation 7 (0x60FB30)" );
@@ -198,10 +207,12 @@ public sealed class ThemeParkIncNativeVisitTests
 	/// toilet 20 and illness 10, the world generator reseeded with 12345.
 	/// </summary>
 	private static (QueueTests.Rig Rig, World World, Payments Payments, Guest Guest, ThemeParkIncGuestRecord Tpi) UseCase( ThemeParkIncUseTerms use, int appearance = 0,
-		GuestNeeds satisfies = GuestNeeds.None, Action<Guest, ThemeParkIncGuestRecord>? setup = null, ThemeParkIncThingWords? words = null, double wear = 100 )
+		GuestNeeds satisfies = GuestNeeds.None, Action<Guest, ThemeParkIncGuestRecord>? setup = null, ThemeParkIncThingWords? words = null, double wear = 100, int primedBy = 0 )
 	{
 		var (rig, world, payments) = Rig( satisfies: satisfies );
 		payments.Words = words ?? payments.Words;
+		payments.Primed = primedBy;
+		rig.Simulation.ThemeParkIncToiletPrankPosted += ( victim, prankster ) => payments.Victims.Add( (victim, prankster) );
 		rig.Ride.WearGauge = wear;
 		world.Terms = world.Terms with { AppearanceEffect = appearance };
 		world.Use = use;
@@ -302,6 +313,28 @@ public sealed class ThemeParkIncNativeVisitTests
 		}
 	}
 
+	/// <summary>
+	/// The toilet prank (phase P4a, <c>0x612FD7</c>): a prankster's pending prank (<c>+0x29C</c>, state 6's case 1) primes the toilet with its id and gains 1; the next visitor is the victim: the prank
+	/// message with kind 2 and the prankster's id, the word cleared, −BigHappinessChange and illness 95, which the relief's illness test then cures for −50.
+	/// </summary>
+	[TestMethod]
+	public void AToiletPrankPrimesTheToiletAndTheNextVisitorIsItsVictim()
+	{
+		var plain = new ThemeParkIncUseTerms( 0, 0, 2, false, false, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 );
+		var (rig, _, payments, guest, tpi) = UseCase( plain, satisfies: GuestNeeds.Toilet, setup: ( guest, tpi ) => { guest.Toilet = 70; tpi.Word29C = 1; } );
+		Assert.AreEqual( (71f, 0f, 0, 1), (guest.Happiness, guest.Toilet, tpi.Word29C, payments.Primed), "10 + 25 (the match) + 1 (0x613290) + 35 (half the toilet byte); +0x3C = the id 1" );
+		CollectionAssert.AreEqual( new[] { "takings 12", "customer", "primed 1", "winner" }, payments.Log );
+		Assert.AreEqual( 12345u, rig.Simulation.World.State, "no draw" );
+
+		var (victimRig, _, victimPayments, victim, victimTpi) = UseCase( plain, satisfies: GuestNeeds.Toilet, primedBy: 77, setup: ( guest, _ ) => guest.Toilet = 70 );
+		Assert.AreEqual( (0f, 0f, 0f, 0), (victim.Happiness, victim.Nausea, victim.Toilet, victimPayments.Primed),
+			"10 + 25 − 25 (BigHappinessChange) = 10, illness 95 (0x613246), then cured for −50 (0x6132EE): 0; the word cleared (0x613AF0(0))" );
+		CollectionAssert.AreEqual( new[] { (victim, 77) }, victimPayments.Victims, "the prank message with kind 2 and the prankster's id (0x613004)" );
+		CollectionAssert.AreEqual( new[] { "takings 12", "customer", "primed 0", "winner" }, victimPayments.Log );
+		Assert.AreEqual( (ThemeParkIncGuestStates.SpotAnimation, 10), (victimTpi.State, victimTpi.Mode), "the mood 25 − 50 below HappyDiffForVPoor: animation 10" );
+		Assert.AreEqual( 12345u, victimRig.Simulation.World.State, "no draw" );
+	}
+
 	[TestMethod]
 	public void ALostUseCostsTheMediumStepAndNoOutcome()
 	{
@@ -314,7 +347,7 @@ public sealed class ThemeParkIncNativeVisitTests
 		rig.Simulation.ThemeParkIncUseRoutine( guest, tpi, world.Attractions()[0] );
 		Assert.AreEqual( (35f, false, 88), (guest.Happiness, tpi.UseSucceeded, guest.Money), "0x611B0B: −MediumHappinessChange, +0x2E4 = 0, and still the fee" );
 		Assert.AreEqual( 12345u, rig.Simulation.World.State, "no draw" );
-		CollectionAssert.AreEqual( new[] { "takings 12", "customer" }, payments.Log );
+		CollectionAssert.AreEqual( new[] { "takings 12", "customer" }, payments.Log, "a lost use raises no winner" );
 	}
 
 	[TestMethod]
@@ -331,6 +364,76 @@ public sealed class ThemeParkIncNativeVisitTests
 	/// Every positive single from 2^-32 to 2^32 (every quotient a fidiv of two 32-bit words can give) has its double at least 3 double ulps from a midpoint between two singles, so the two
 	/// roundings agree; the two closest quotients round to the singles an 80-digit reference gives.
 	/// </summary>
+	/// <summary>The error bound of DetMath.Log2 against the exact logarithm, in double ulps (FreeBSD e_log.c: "the error is always less than 1 ulp"; measured below).</summary>
+	private const int DetMathLog2MaxUlps = 1;
+
+	/// <summary>
+	/// The error bound of the x87's ratio <c>fyl2x(q) / fyl2x(2)</c> against the exact log₂, in double ulps: two logarithms with 64-bit significands and an extended division err by a few units of
+	/// 2^-64 relative, far below one double ulp (2^-52 relative).
+	/// </summary>
+	private const int ExtendedRatioMaxUlps = 1;
+
+	/// <summary>
+	/// DetMath.Log2 against an exact reference (a 240-bit fixed-point atanh series): over every binary exponent from −32 to 31 at 1024 evenly spread significands, the two quotients closest to a rounding
+	/// boundary and 4096 random singles, its double never strays more than <see cref="DetMathLog2MaxUlps"/> ulp from the exact log₂, the bound the play gain's exhaustive argument rests on.
+	/// </summary>
+	[TestMethod]
+	public void DetMathLog2StaysWithinOneUlpOfTheExactLogarithm()
+	{
+		const int Precision = 240;
+		var one = System.Numerics.BigInteger.One << Precision;
+		System.Numerics.BigInteger Atanh2( System.Numerics.BigInteger numerator, System.Numerics.BigInteger denominator )
+		{
+			// ln((d + n) / (d − n)) = 2 atanh(n / d), as a fixed-point number
+			var y = (numerator << Precision) / denominator;
+			var square = (y * y) >> Precision;
+			var term = y;
+			var sum = System.Numerics.BigInteger.Zero;
+			for ( var k = 1; !term.IsZero; k += 2 )
+			{
+				sum += term / k;
+				term = (term * square) >> Precision;
+			}
+			return 2 * sum;
+		}
+		var ln2 = Atanh2( 1, 3 );
+		var singles = new List<float>();
+		for ( var exponent = -32; exponent < 32; exponent++ )
+			for ( var step = 0; step < 1024; step++ )
+				singles.Add( MathF.ScaleB( 1f + step / 1024f, exponent ) );
+		singles.Add( BitConverter.Int32BitsToSingle( 0x40207AB9 ) );
+		singles.Add( BitConverter.Int32BitsToSingle( 0x3EA07AB9 ) );
+		var random = new Random( 0x1062 );
+		for ( var index = 0; index < 4096; index++ )
+			singles.Add( BitConverter.Int32BitsToSingle( random.Next( BitConverter.SingleToInt32Bits( MathF.ScaleB( 1f, -32 ) ), BitConverter.SingleToInt32Bits( MathF.ScaleB( 1f, 32 ) ) ) ) );
+		var worst = 0.0;
+		foreach ( var value in singles )
+		{
+			var bits = BitConverter.SingleToInt32Bits( value );
+			var mantissa = (bits & 0x7FFFFF) | 0x800000;
+			var exponent = ((bits >> 23) & 0xFF) - 127;
+			// log₂(m × 2^e) = e + ln(m) / ln 2 with m = mantissa / 2^23: ln(m) = 2 atanh((mantissa − 2^23) / (mantissa + 2^23))
+			var exact = (System.Numerics.BigInteger)exponent * one + (Atanh2( mantissa - 0x800000, mantissa + 0x800000 ) << Precision) / ln2;
+			var port = DetMath.Log2( value );
+			if ( port == 0 )
+			{
+				Assert.IsTrue( exact.IsZero, $"{value}" );
+				continue;
+			}
+			var portBits = BitConverter.DoubleToInt64Bits( Math.Abs( port ) );
+			var portExponent = (int)((portBits >> 52) & 0x7FF) - 1075;
+			var portMantissa = (portBits & 0xFFFFFFFFFFFFFL) | (1L << 52);
+			var portFixed = (System.Numerics.BigInteger)portMantissa * (portExponent + Precision >= 0 ? System.Numerics.BigInteger.One << (portExponent + Precision) : 1)
+				>> (portExponent + Precision >= 0 ? 0 : -(portExponent + Precision));
+			if ( port < 0 )
+				portFixed = -portFixed;
+			var ulp = System.Numerics.BigInteger.One << (portExponent + Precision);
+			worst = Math.Max( worst, (double)System.Numerics.BigInteger.Abs( portFixed - exact ) / (double)ulp );
+		}
+		Assert.IsTrue( worst <= DetMathLog2MaxUlps, $"the worst error was {worst} ulp" );
+		Assert.IsTrue( worst > 0.4, $"the reference resolves the rounding error of a double ({worst} ulp)" );
+	}
+
 	[TestMethod]
 	public void TheWonPlaysRatioRoundsAsTheExtendedQuotientForEveryQuotient()
 	{
@@ -354,6 +457,9 @@ public sealed class ThemeParkIncNativeVisitTests
 			closest[part] = nearest;
 		} );
 		Assert.AreEqual( 3, closest.Min(), "no quotient's logarithm lies within 3 double ulps of a single's rounding boundary" );
+		// the argument: DetMath.Log2's double lies within DetMathLog2MaxUlps of the exact log₂ (DetMathLog2StaysWithinOneUlpOfTheExactLogarithm), and the x87's ratio of two 64-bit-significand
+		// logarithms within ExtendedRatioMaxUlps of it; a double at least 3 ulps from every midpoint therefore rounds to the single both readings round to
+		Assert.IsTrue( closest.Min() > DetMathLog2MaxUlps + ExtendedRatioMaxUlps, "the margin covers both readings' error bounds" );
 		// the two quotients at 3 ulps (0x40207AB9, 0x3EA07AB9): log2 = 1.32624417543411195085... and -1.67375582456588804914... (80 digits)
 		Assert.AreEqual( 1.3262441158294678f, (float)DetMath.Log2( BitConverter.Int32BitsToSingle( 0x40207AB9 ) ) );
 		Assert.AreEqual( -1.6737558841705322f, (float)DetMath.Log2( BitConverter.Int32BitsToSingle( 0x3EA07AB9 ) ) );
@@ -453,6 +559,47 @@ public sealed class ThemeParkIncNativeVisitTests
 				var mirror = new WorldRng( 0 );
 				ParkLitter.ThemeParkIncSpriteOffset( mirror, 5, 0 );
 				Assert.AreEqual( mirror.State, atThePrank, "the reseed 0x649430(cell word) and the draws 0x5D8E14, 0x5D8E42" );
+			}
+		}
+	}
+
+	/// <summary>
+	/// The third burst-balloon litter site (state 20's entry, <c>0x61A7C7..0x61A7E4</c>): a guest that takes a balloon (model or countdown) into an umbrella shop loses it through <c>0x613D00(1)</c>, the
+	/// model's litter on its cell (the world generator reseeded with the cell word and drawn twice) and <c>MediumHappinessChange</c>; at any other attraction only the model is put away (the countdown kept).
+	/// </summary>
+	[TestMethod]
+	public void AGuestTakingABalloonIntoAnUmbrellaShopBurstsItAndLittersItsCell()
+	{
+		foreach ( var (name, appearance, model, countdown) in new[] { ("umbrella shop", 3, true, 100u), ("countdown only", 3, false, 40u), ("other attraction", 0, true, 100u) } )
+		{
+			var (rig, world, _) = Rig( takesGuests: false );
+			var simulation = rig.Simulation;
+			var litter = new ParkLitter { ThemeParkInc = true, World = () => simulation.World };
+			simulation.Litter = litter;
+			world.Terms = world.Terms with { AppearanceEffect = appearance };
+			var (guest, tpi) = Native( rig, 5, 0 );
+			(tpi.HoldsBalloon, tpi.BalloonCountdown, tpi.BalloonColour, tpi.Target) = (model, countdown, 2, Thing);
+			simulation.World.Reseed( 777 );
+			simulation.SetThemeParkIncState( guest, tpi, ThemeParkIncGuestStates.UnderObjectControl );
+			var mirror = new WorldRng( 0 );
+			ParkLitter.ThemeParkIncSpriteOffset( mirror, 5, 0 );
+			switch ( name )
+			{
+				case "umbrella shop":
+					Assert.AreEqual( (false, 0u, 35f), (tpi.HoldsBalloon, tpi.BalloonCountdown, guest.Happiness), name );
+					Assert.AreEqual( LitterType.BurstBalloon3, litter.TypeAt( 5, 0 ), "colour 2: the type 0xB (0x9D0614) on the guest's cell" );
+					Assert.AreEqual( mirror.State, simulation.World.State, "the drop's reseed 0x649430(cell word) and its two draws" );
+					break;
+				case "countdown only":
+					Assert.AreEqual( (false, 0u, 35f), (tpi.HoldsBalloon, tpi.BalloonCountdown, guest.Happiness), name );
+					Assert.AreEqual( LitterType.None, litter.TypeAt( 5, 0 ), "no model: 0x613D0E skips the float-away and the litter" );
+					Assert.AreEqual( 777u, simulation.World.State, name );
+					break;
+				default:
+					Assert.AreEqual( (false, 100u, 50f), (tpi.HoldsBalloon, tpi.BalloonCountdown, guest.Happiness), "0x4E3E90(+0x294) and +0x294 = 0: the countdown kept" );
+					Assert.AreEqual( LitterType.None, litter.TypeAt( 5, 0 ), name );
+					Assert.AreEqual( 777u, simulation.World.State, name );
+					break;
 			}
 		}
 	}

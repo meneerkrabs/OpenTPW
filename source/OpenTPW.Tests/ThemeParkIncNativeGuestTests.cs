@@ -27,6 +27,8 @@ public sealed class ThemeParkIncNativeGuestTests
 		public bool TryPayVisit( IRideVisitorBridge attraction, long guestMoney, out int pricePaid ) { pricePaid = 0; return true; }
 		public void StayEnded( int days ) => Stays.Add( days );
 		public void PriceTested( int category, int value ) => Opinions.Add( (category, value) );
+		public readonly List<ushort> PranksterIds = new();
+		public void ThemeParkIncPranksterLeaves( ushort guestId ) => PranksterIds.Add( guestId );
 	}
 
 	private sealed class Vehicles : IArrivalVehicleHost
@@ -499,6 +501,25 @@ public sealed class ThemeParkIncNativeGuestTests
 		Assert.IsFalse( simulation.Guests.Contains( guest ), "status 4: destroyed (0x637C40)" );
 	}
 
+	/// <summary>State 30's prankster mark (<c>0x6187A6</c>): a guest with a prank code that boards flags the tag tube's rows keyed by its id (<c>0x636B10</c>); one without a code flags nothing.</summary>
+	[TestMethod]
+	public void APranksterBoardingTheVehicleFlagsItsTagTubeRows()
+	{
+		foreach ( var code in new[] { 0, 3 } )
+		{
+			var (simulation, payments, vehicles) = Rig( withVehicles: true );
+			var guest = simulation.SpawnInPark( 12, 17 );
+			guest.TpiPrankCode = code;
+			simulation.SetThemeParkIncState( guest, guest.Tpi!, ThemeParkIncGuestStates.WaitingToBePickedUp );
+			simulation.RestoreArrivalVehicleForTest( ArrivalVehicleKind.Bus );
+			vehicles.Placed[0] = true;
+			vehicles.Variables[0][ArrivalVehicleKind.StatusVariable] = 4;
+			Turns( simulation, 1 );
+			Assert.IsFalse( simulation.Guests.Contains( guest ) );
+			CollectionAssert.AreEqual( code == 0 ? Array.Empty<ushort>() : new[] { (ushort)guest.Id }, payments.PranksterIds, $"code {code}" );
+		}
+	}
+
 	[TestMethod]
 	public void AWaitingGuestOffTheStopDrawsThreeTimesAndWalksAgain()
 	{
@@ -637,13 +658,13 @@ public sealed class ThemeParkIncNativeGuestTests
 			var guest = save.Guests.Single();
 			return save with { Guests = [guest with { Tpi = guest.Tpi! with { State = state, Saved = saved }, State = ThemeParkIncGuestStates.Projection( state ) }] };
 		}
-		foreach ( var state in new[] { 10, 11, 12, 18, 21, 24, 25, 26 } )
+		foreach ( var state in new[] { 12, 18, 21, 24, 25, 26 } )
 			Assert.ThrowsException<System.IO.InvalidDataException>( () => Rig().Simulation.RestoreSnapshot( With( state, 6 ) ), $"state {state}" );
 		// phases P3a and P3b run the queue and visit states, and the cross-references refuse a guest in one that no ride's list or riders hold
 		foreach ( var state in new[] { 14, 15, 16, 17, 20 } )
 			Assert.ThrowsException<System.IO.InvalidDataException>( () => Rig().Simulation.RestoreSnapshot( With( state, 6 ) ), $"state {state} outside every list" );
 		Assert.ThrowsException<System.IO.InvalidDataException>( () => Rig().Simulation.RestoreSnapshot( With( 8, 14 ) ), "a spot animation that returns to a queue no list holds" );
-		foreach ( var state in new[] { 0, 2, 3, 4, 5, 6, 7, 8, 9, 13, 19, 22, 23, 27, 28, 29, 30 } )
+		foreach ( var state in new[] { 0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 19, 22, 23, 27, 28, 29, 30 } )
 			Rig().Simulation.RestoreSnapshot( With( state, 6 ) );
 		Rig().Simulation.RestoreSnapshot( With( 8, 27 ) );
 	}

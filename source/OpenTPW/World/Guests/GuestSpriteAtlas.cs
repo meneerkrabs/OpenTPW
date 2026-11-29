@@ -308,6 +308,41 @@ public sealed class GuestSpriteAtlas
 	// [DATA:esprites.wad/Generic/SpecialFX/SPR_SF.ESP+TPC] one 32 x 39 frame (slot 0) whose hotspot lies 85 pixels below its top edge: a blue balloon with a yellow up arrow
 	public static List<GuestSpriteAtlas> LoadSpecialEffects() => LoadSets( "/esprites/Generic/SpecialFX", "specialfx" );
 
+	/// <summary>
+	/// Theme Park Inc's sprite banks' gender bytes (the ESP header byte <c>0x10D</c>, <see cref="SpriteAnimationFile.FlagB"/>: nonzero for a female bank), by generation (the Kids, Parents and
+	/// Grandparents folders) and for the theme's costumes, in the order <see cref="LoadSets"/> loads the banks. Only the ESP headers are read, so a simulation without loaded sprites (headless) reads
+	/// the same answer as one that draws them; a missing folder gives no bank.
+	/// </summary>
+	// [BIN:TPI-EXE:0x68EA60 bank loader] reads the ESP header's byte 0x10D into the bank object's +0x206, which 0x68E7B0 answers (the mood animation 0x60CDD0, the score's GenderSpecific gate and the
+	// mood bands of 0x61356E read it through the guest's sprite words +0x34 and +0x30)
+	internal static (bool[][] Generations, bool[] Costumes) ReadThemeParkIncGenders( string theme ) =>
+		(new[] { "Kids", "Parents", "Grandparents" }.Select( folder => ReadSetGenders( $"/esprites/Generic/{folder}" ) ).ToArray(), ReadSetGenders( $"/esprites/{theme}/Costumes" ));
+
+	/// <summary>The gender byte of each set <see cref="LoadSets"/> would load from <paramref name="directory"/> (an ESP with its TPC), read from the ESP header alone.</summary>
+	internal static bool[] ReadSetGenders( string directory )
+	{
+		string[] files;
+		try
+		{
+			files = FileSystem.GetFiles( directory ).Select( file => Path.GetFileName( file ) ).ToArray();
+		}
+		catch ( Exception exception ) when ( exception is IOException or UnauthorizedAccessException or NullReferenceException )
+		{
+			return [];
+		}
+		var genders = new List<bool>();
+		foreach ( var esp in files.Where( file => file.EndsWith( ".ESP", StringComparison.OrdinalIgnoreCase ) ).OrderBy( file => file, StringComparer.OrdinalIgnoreCase ) )
+		{
+			SpriteAnimationFile animations;
+			using ( var espStream = FileSystem.OpenRead( $"{directory}/{esp}" ) )
+				animations = new SpriteAnimationFile( espStream );
+			var stem = Path.GetFileNameWithoutExtension( esp );
+			if ( files.Any( file => string.Equals( file, stem + animations.BankExtension, StringComparison.OrdinalIgnoreCase ) ) )
+				genders.Add( animations.FlagB != 0 );
+		}
+		return genders.ToArray();
+	}
+
 	/// <summary>Each set is drawn from its TPC (<see cref="SpriteAnimationFile.BankExtension"/>), the bank tp.exe opens; a set without one is skipped.</summary>
 	internal static List<GuestSpriteAtlas> LoadSets( string directory, string packFolder, string packRoot = "generic" )
 	{

@@ -53,6 +53,56 @@ public class ThemeParkIncConstructionVariableTests
 	}
 
 	[TestMethod]
+	public void TheBinAndPlantScriptsNameTheVariablesTheNativeGuestsPrank()
+	{
+		ThemeParkIncObstacleTests.UseTpiData();
+		// the native guests' bin states 9 and 10 (0x616F10, 0x617140) and the bin search 0x618D10 read and write the bin's variables 0, 2, 3, 4, 5, 10 and 12 by index, in each world's bin
+		foreach ( var (world, id) in new[] { ("science", 1422), ("water", 0), ("arabian", 0) } )
+		{
+			var catalog = ObjectCatalog.Load( world );
+			var bin = id != 0 ? catalog.Get( id ) : catalog.Entries.First( entry => entry.Settings.GetBool( "UsageInfo.HoldsLitter" ) && entry.IsBuildable );
+			using var stream = FileSystem.OpenRead( bin.ScriptPath! );
+			var names = new RideVM( stream ).Script.VariableNames;
+			Assert.AreEqual( ("VAR_USE", "VAR_BOMB", "VAR_CAPACITY", "VAR_CONTENTS", "VAR_ONFIRE", "VAR_PRANKED", "VAR_FIRERISK"),
+				(names[GuestSimulation.ThemeParkIncBinUse], names[GuestSimulation.ThemeParkIncBinBomb], names[GuestSimulation.ThemeParkIncBinCapacity], names[GuestSimulation.ThemeParkIncBinContents],
+				names[GuestSimulation.ThemeParkIncBinOnFire], names[GuestSimulation.ThemeParkIncBinPranked], names[GuestSimulation.ThemeParkIncBinFireRisk]), world );
+		}
+		// the plant search 0x618EF0 and state 11 (0x617440) read and write the plant's variables 11, 12 and 13 (data\levels\vegetation.rse, which every plant runs: 0x5DE61A)
+		var plant = ObjectCatalog.Load( "science" ).Entries.First( entry => entry.Settings.GetBool( "UsageInfo.RequiresWatering" ) );
+		var plantNames = new OriginalObjectRuntime( plant ).Script!.Script.VariableNames;
+		Assert.AreEqual( ("VAR_SETFIRE", "VAR_ONFIRE", "VAR_PRANKED"),
+			(plantNames[GuestSimulation.ThemeParkIncPlantSetFire], plantNames[GuestSimulation.ThemeParkIncPlantOnFire], plantNames[GuestSimulation.ThemeParkIncPlantPranked]) );
+	}
+
+	[TestMethod]
+	public void ABinPranksBombSetsAFullBinOnFireAndSmokesAnEmptyOne()
+	{
+		// the native guests' bin prank (state 10, 0x6171BC) writes VAR_BOMB = 1 and nothing else; the bin script takes it from there: VAR_PRANKED, a second's wait, then CMP VAR_CONTENTS VAR_FIRERISK
+		// and BRANCH_PV: contents above the fire risk set VAR_ONFIRE (the fire event 55), anything else smokes (the event 92) and clears VAR_PRANKED five seconds later
+		ThemeParkIncObstacleTests.UseTpiData();
+		var bin = ObjectCatalog.Load( "science" ).Get( 1422 );
+		var outcomes = new List<string>();
+		foreach ( var contents in new[] { 0, 5, 6, 20 } )
+		{
+			var runtime = new OriginalObjectRuntime( bin );
+			var variables = runtime.Script!.Variables;
+			(variables[GuestSimulation.ThemeParkIncBinCapacity], variables[GuestSimulation.ThemeParkIncBinFireRisk], variables[GuestSimulation.ThemeParkIncBinContents]) = (20, 5, contents);
+			for ( var tick = 0; tick < FixedStepClock.TicksPerSecond; tick++ )
+				runtime.Simulate( FixedStepClock.TickDuration );
+			variables[GuestSimulation.ThemeParkIncBinBomb] = 1;
+			var pranked = false;
+			for ( var tick = 0; tick < 8 * FixedStepClock.TicksPerSecond; tick++ )
+			{
+				runtime.Simulate( FixedStepClock.TickDuration );
+				Assert.AreNotEqual( RideVMState.Faulted, runtime.Script.State, runtime.Script.FaultMessage );
+				pranked |= variables[GuestSimulation.ThemeParkIncBinPranked] != 0;
+			}
+			outcomes.Add( $"{contents}: bomb {variables[GuestSimulation.ThemeParkIncBinBomb]} pranked {(pranked ? 1 : 0)} fire {variables[GuestSimulation.ThemeParkIncBinOnFire]}" );
+		}
+		CollectionAssert.AreEqual( new[] { "0: bomb 0 pranked 1 fire 0", "5: bomb 0 pranked 1 fire 0", "6: bomb 0 pranked 1 fire 1", "20: bomb 0 pranked 1 fire 1" }, outcomes, string.Join( "; ", outcomes ) );
+	}
+
+	[TestMethod]
 	public void TheScienceLitterBinsScriptTakesItsCapacityDirtAndFireRisk()
 	{
 		ThemeParkIncObstacleTests.UseTpiData();

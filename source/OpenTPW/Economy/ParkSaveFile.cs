@@ -343,6 +343,9 @@ public static class ParkSaveFile
 		public long PendingMonthlyCosts { get; init; }
 		[JsonIgnore( Condition = JsonIgnoreCondition.WhenWritingDefault )]
 		public int TpiScriptCondition { get; init; }
+		/// <summary>The Theme Park Inc toilet prank's primed word (<see cref="ParkObjectState.ThemeParkIncPrimedBy"/>); absent while 0, and in older saves.</summary>
+		[JsonIgnore( Condition = JsonIgnoreCondition.WhenWritingDefault )]
+		public int TpiPrimedBy { get; init; }
 		[JsonIgnore( Condition = JsonIgnoreCondition.WhenWritingNull )]
 		public DailyRingData[]? TpiPriceRings { get; init; }
 		/// <summary>Guests that walked away from the price (mNumWalkAways); absent in older saves and when 0.</summary>
@@ -943,6 +946,7 @@ public static class ParkSaveFile
 			Rings = RingsOf( item ),
 			PendingMonthlyCosts = park.Rules.ThemeParkInc ? item.PendingMonthlyCosts : 0,
 			TpiScriptCondition = park.Rules.ThemeParkInc ? item.ScriptCondition : 0,
+			TpiPrimedBy = park.Rules.ThemeParkInc ? item.ThemeParkIncPrimedBy : 0,
 			TpiPriceRings = park.Rules.ThemeParkInc ? new[] { item.CheapPriceRing, item.ExpensivePriceRing, item.DeclinedRing }.Select( DailyRingData.Of ).ToArray() : null
 		} ).ToList();
 
@@ -1250,7 +1254,7 @@ public static class ParkSaveFile
 		}
 		else if ( data.TpiWeather != null || data.TpiForecast != null || data.TpiStaff != null || data.TpiChallenges != null || data.TpiCareer != null || data.TpiMissions != null || data.TpiResearch != null || data.TpiCutscene != null || data.TpiTagTube != null || data.TpiRideWear != null || data.TpiPerformers != null || data.TpiSpecialRides != null || data.TpiAdvisor != null || data.TpiWages != null || data.TpiGardens != null || data.TpiObjectList != null
 			|| data.Cheats is { } worldCheats && (worldCheats.Log.Any( entry => ParkCheats.IsThemeParkIncKind( entry.Kind ) ) || worldCheats.Pending?.Any( action => ParkCheats.IsThemeParkIncKind( action.Kind ) ) == true)
-			|| data.Objects.Any( item => item.PendingMonthlyCosts != 0 || item.TpiScriptCondition != 0 || item.TpiPriceRings != null ) )
+			|| data.Objects.Any( item => item.PendingMonthlyCosts != 0 || item.TpiScriptCondition != 0 || item.TpiPrimedBy != 0 || item.TpiPriceRings != null ) )
 			throw new InvalidDataException( "Theme Park World save contains Theme Park Inc state." );
 	}
 
@@ -1376,6 +1380,8 @@ public static class ParkSaveFile
 			Require( item.Repair is null || (double.IsFinite( item.Repair.Value ) && item.Repair.Value is >= 0 and <= 100 && (int)item.Repair.Value == item.StateOfRepair), $"object {item.Id} repair" );
 			// the quality setter keeps a byte (0x4e2190); the ingredient amount is a raw word, as the original loader reads it (0x4dcdc1)
 			Require( item.QualityOfGoods is null or >= 0 and <= 255, $"object {item.Id} quality of goods" );
+			// the thing word +0x3C is a 16-bit guest id (0x613286)
+			Require( item.TpiPrimedBy is >= 0 and <= ushort.MaxValue, $"object {item.Id} primed toilet" );
 			Require( item.LifeGauge is null || (double.IsFinite( item.LifeGauge.Value ) && item.LifeGauge.Value is >= 0 and <= 100), $"object {item.Id} life gauge" );
 			Require( item.ClaimTurn >= 0 && item.ClaimTurn <= ParkCalendar.Turn( data.Tick ) && (item.ClaimTurn == 0 || item.MechanicId != 0), $"object {item.Id} claim turn" );
 			Require( RingsValid( item.Rings ), $"object {item.Id} daily rings" );
@@ -1559,6 +1565,7 @@ public static class ParkSaveFile
 				TotalProfit = item.Statistics[8],
 				PendingMonthlyCosts = item.PendingMonthlyCosts,
 				ScriptCondition = item.TpiScriptCondition,
+				ThemeParkIncPrimedBy = item.TpiPrimedBy,
 				CheapPriceRing = item.TpiPriceRings?[0].ToRing() ?? new(),
 				ExpensivePriceRing = item.TpiPriceRings?[1].ToRing() ?? new(),
 				DeclinedRing = item.TpiPriceRings?[2].ToRing() ?? new(),

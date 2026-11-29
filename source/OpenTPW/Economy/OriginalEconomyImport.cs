@@ -801,13 +801,18 @@ public sealed partial class OriginalEconomyImport
 	/// type, or a cell outside the litter map, is reported and skipped.
 	/// </summary>
 	// [BIN:TPW-EXE:0x004D8DD0 map cell serializer] mLitter (+0x2C), mLitterCollector (+0x30), mLitterScript (+0x28, +0x38), mTimeMarkedForLitterCollection (+0x34) are saved with the cell; the litter's sprite is the cell's sprite script (0x4D93B0: the cell's corner plus a draw of the cell's own reseed), which OpenTPW draws from the cell alone (ParkLitter.SpriteOffset)
+	/// <summary>Whether a saved cell's litter word is a litter type of the game: 1..8 (Theme Park World's, <see cref="LitterType.Stinkbomb"/> the last), and in Theme Park Inc also the burst balloons 9..12.</summary>
+	// [BIN:TPW-EXE:0x4D8DD0 cell serializer] the litter word +0x2C, a type of the drop's table (1..8); [BIN:TPI-EXE:0x5D8EFC litter descriptors] Theme Park Inc's drop 0x5D8C80 takes the types 1..12,
+	// 9..12 being the burst balloons the balloon's loss leaves (0x9D0614)
+	internal static bool ImportsLitterType( uint type, bool themeParkInc ) => type >= 1 && type <= (uint)ParkLitter.MaxTypeOf( themeParkInc );
+
 	private static void ImportLitter( ParkEconomy economy, OriginalParkImport save, List<string> evidence )
 	{
 		var restored = new List<LitterCell>();
 		var skipped = new List<string>();
 		foreach ( var item in save.Litter )
 		{
-			if ( item.Type is >= 1 and <= (uint)LitterType.Stinkbomb && economy.Litter.InBounds( item.X, item.Y ) )
+			if ( ImportsLitterType( item.Type, economy.Rules.ThemeParkInc ) && economy.Litter.InBounds( item.X, item.Y ) )
 				restored.Add( new LitterCell( item.X, item.Y, (LitterType)item.Type, 0, 0 ) );
 			else
 				skipped.Add( $"({item.X}, {item.Y}) type {item.Type}" );

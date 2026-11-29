@@ -784,6 +784,9 @@ public partial class Level : IDisposable
 		if ( Visit != null )
 			Guests.ArrivalClock = VisitArrivalClock( Guests, park.Save?.World.Variables.GameTick );
 		Guests.AttachThings( Things );
+		// [BIN:TPI-EXE:0x68EA60 bank gender] the native guests' sex is the gender byte of the bank their sprite words name, read from the ESP headers here, whether or not the sprites are drawn
+		if ( GameEditions.IsThemeParkInc )
+			(Guests.TpiSpriteBankFemale, Guests.TpiCostumeBankFemale) = GuestSpriteAtlas.ReadThemeParkIncGenders( park.LevelName );
 		RegisterPoolActivities();
 		NextStepIsLong = true;
 		yield return true;
@@ -832,7 +835,6 @@ public partial class Level : IDisposable
 			var legacyKids = gameKidCount = banks[0].Count;
 			var simulation = Guests;
 			simulation.TpiSpriteBankCounts = counts;
-			simulation.TpiSpriteBankFemale = banks.Select( group => group.Select( pair => pair.Body.Animations.FlagB != 0 ).ToArray() ).ToArray();
 			sprites = banks.SelectMany( group => group.Select( pair => pair.Body ) ).ToList();
 			headSprites = banks.SelectMany( group => group.Select( pair => pair.Head ) ).ToList();
 			tpiAtlas = guest => guest.TpiPrankCode.HasValue ? NativeAtlas( guest ) : GuestAppearance.KidSet( guest, legacyKids );
@@ -859,9 +861,6 @@ public partial class Level : IDisposable
 		yield return true;
 		var costumeHeads = GuestSpriteAtlas.LoadCostumeHeads( park.LevelName );
 		legacyHeadById = costumeHeads.Count == 0;
-		// [BIN:TPI-EXE:0x68E7B0 costume bank gender] a Theme Park Inc costume shop's guest reads the costume bank's header byte 0x10D (category 6, the bank its draw 0x6902F0(6) picks)
-		if ( GameEditions.IsThemeParkInc && Guests is { } costumeGuests )
-			costumeGuests.TpiCostumeBankFemale = costumes.Select( atlas => atlas.Animations.FlagB != 0 ).ToArray();
 		// [BIN:TPW-EXE:0x004FCAC0 head pick] a theme without costume heads (Fantasy, Hallow) reseeds the world generator with the rider and draws once on every head hung on a ride (RideScriptWorld.HeadHung)
 		Objects.ScriptWorld.HeadHangReseeds = !GameEditions.IsThemeParkInc && costumeHeads.Count == 0;
 		NextStepIsLong = true;

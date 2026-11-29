@@ -31,7 +31,7 @@ public sealed partial class Level
 		var thing = new ThemeParkIncStaffWorld.DropObject( settings.GetInt( "Info.WhichUIType" ), item.ThingCell, item.Placement.Rotation, item.Entry.Shape,
 			settings.GetInt( "Info.MapOffsetX" ), settings.GetInt( "Info.MapOffsetY" ) );
 		return new ThemeParkIncThingView( (ushort)item.ThingId, item.ThingCell, ThemeParkIncStaffWorld.EntranceWord( thing ), ((item.Placement.Rotation % 360) + 360) % 360,
-			settings.GetFloat( "UsageInfo.EntryCellStandPosX", 0.5f ), settings.GetFloat( "UsageInfo.EntryCellStandPosY", 0.5f ), item.Runtime.Script?.Variables );
+			settings.GetFloat( "UsageInfo.EntryCellStandPosX", 0.5f ), settings.GetFloat( "UsageInfo.EntryCellStandPosY", 0.5f ), item.Runtime.Script?.Variables ) { Drop = thing };
 	}
 
 	/// <summary>
@@ -75,6 +75,7 @@ public sealed partial class Level
 		private bool fresh;
 		private ThemeParkIncThingView[] bins = [];
 		private ThemeParkIncThingView[] shows = [];
+		private ThemeParkIncThingView[] plants = [];
 		private ThemeParkIncAttractionView[] attractions = [];
 		private Dictionary<int, int> thingTypes = [];
 
@@ -96,6 +97,8 @@ public sealed partial class Level
 			builtFrom = key;
 			bins = level.ThemeParkIncObjectsWith( "UsageInfo.HoldsLitter" ).Select( level.ThemeParkIncViewOf ).ToArray();
 			shows = level.ThemeParkIncObjectsWith( "UsageInfo.IsFireworks" ).Select( level.ThemeParkIncViewOf ).ToArray();
+			// [BIN:TPI-EXE:0x5DB63F plant flag] UsageInfo.RequiresWatering (type +0x1AC) sets the thing flag +0x42 bit 0x1000, the byte +0x43 bit 0x10 the plant search 0x618EF0 tests
+			plants = level.ThemeParkIncObjectsWith( "UsageInfo.RequiresWatering" ).Select( level.ThemeParkIncViewOf ).ToArray();
 			attractions = level.Guests is { } guests
 				? ThemeParkIncAttractionViews( level.ThemeParkIncObjectsWith( "Info.IsChoosable" ).Select( item => (item.ThingId, item.ThingCell, item.Entry.Settings, item.Visitors) ), guests )
 				: [];
@@ -118,6 +121,12 @@ public sealed partial class Level
 			return shows;
 		}
 
+		public IReadOnlyList<ThemeParkIncThingView> Plants()
+		{
+			Refresh();
+			return plants;
+		}
+
 		public IReadOnlyList<ThemeParkIncAttractionView> Attractions()
 		{
 			Refresh();
@@ -138,6 +147,9 @@ public sealed partial class Level
 			foreach ( var bin in bins )
 				if ( bin.ThingId == thingId )
 					return bin;
+			foreach ( var plant in plants )
+				if ( plant.ThingId == thingId )
+					return plant;
 			return null;
 		}
 

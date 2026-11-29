@@ -119,6 +119,29 @@ public sealed class ThemeParkIncNativeIdleTests
 		Assert.AreEqual( 0, GuestSimulation.ThemeParkIncMoodAnimation( 3, false ) );
 	}
 
+	/// <summary>
+	/// The mood animation's gender is the bank the guest's own sprite words name (+0x34, +0x30: its generation and kid set draw, or a costume shop's), looked up in the game data's gender bytes; no
+	/// loaded sprite bank and no bank count is needed, so the saved and hashed mode is the same headless.
+	/// </summary>
+	[TestMethod]
+	public void TheMoodAnimationReadsTheGenderOfTheBankTheGuestsOwnSpriteWordsName()
+	{
+		foreach ( var (name, variant, category, expected) in new[] { ("MO", 1, (int?)null, 6), ("FA", 0, null, 7), ("costume 1", 0, 6, 6), ("costume 0", 3, 6, 7) } )
+		{
+			var (simulation, guest, tpi, _) = Rig();
+			simulation.TpiSpriteBankFemale = [[false, true, true, false], [false, true], [true, false]];
+			simulation.TpiCostumeBankFemale = [false, true];
+			tpi.Generation = 1;
+			tpi.SpriteIndex = variant + 4 * tpi.Generation;
+			if ( category is { } costume )
+				(tpi.SpriteCategory, tpi.SpriteVariant) = (costume, name == "costume 1" ? 1 : 0);
+			guest.Happiness = 90;
+			tpi.SpotTurn = -200;
+			Idle( simulation, guest, 1 );
+			Assert.AreEqual( (ThemeParkIncGuestStates.SpotAnimation, expected), (tpi.State, tpi.Mode), name );
+		}
+	}
+
 	[TestMethod]
 	public void TheStandPointTurnsWithTheObject()
 	{
@@ -134,7 +157,8 @@ public sealed class ThemeParkIncNativeIdleTests
 	{
 		Assert.IsTrue( ThemeParkIncGuestStates.RunsInThisBuild( ThemeParkIncGuestStates.Wandering ) );
 		Assert.IsTrue( ThemeParkIncGuestStates.RunsInThisBuild( ThemeParkIncGuestStates.WalkingToBin ) );
-		Assert.IsFalse( ThemeParkIncGuestStates.RunsInThisBuild( ThemeParkIncGuestStates.WalkingToBinForPrank ) );
+		Assert.IsTrue( ThemeParkIncGuestStates.RunsInThisBuild( ThemeParkIncGuestStates.WalkingToBinForPrank ), "phase P4a" );
+		Assert.IsFalse( ThemeParkIncGuestStates.RunsInThisBuild( ThemeParkIncGuestStates.WalkingToInfodesk ) );
 	}
 
 	// ---- State 6 -----------------------------------------------------------------------------------------------------------------------
@@ -385,7 +409,7 @@ public sealed class ThemeParkIncNativeIdleTests
 		guest.Happiness = 10;
 		guest.TpiPrankCode = 3;
 		Idle( simulation, guest, seed );
-		Assert.AreEqual( (ThemeParkIncGuestStates.Idle, 40), (tpi.State, tpi.Target), "+0x204 = the bin; state 10's entry is gated" );
+		Assert.AreEqual( (ThemeParkIncGuestStates.WalkingToBinForPrank, 40), (tpi.State, tpi.Target), "+0x204 = the bin and setter(10) (phase P4a)" );
 		Assert.AreEqual( (14, 17), (guest.Navigation.TargetX >> 16, guest.Navigation.TargetY >> 16), "the search's route request to the bin" );
 		Assert.AreEqual( After( seed, 1 ), simulation.World.State, "the update ends at 0x61510A" );
 

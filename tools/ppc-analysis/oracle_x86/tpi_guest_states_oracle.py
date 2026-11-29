@@ -29,6 +29,14 @@ Phase P3a adds:
 - the queue place 0x5E0280, the room 0x5DFDD0 and the length test 0x5DFF10 with the limit 0x5DFE00 over random lists of guests in random states, the predicate 0x61AC40 native;
 - states 13 (0x616AC0) and 14 (0x6176C0) with every callee but the world generator, _ftol and the id stubbed and recorded (the CRT rand() at 0x61795E among them), and state 15 in the
   dispatch; the calls, the fields and the draws against UpdateTpiWalkingToMajor, UpdateTpiStandingInQueue and UpdateTpiTakingQueueStep.
+Phase P4a adds:
+- in state 6's round, the prank switch's case 3 with the plant search 0x618EF0 stubbed to answer a plant (+0x204 and setter(11), the update ends at 0x615148) and case 5 over a random thing chain
+  on the guest's cell (head first, the guest itself, other kinds and guests with and without a balloon or a countdown; 0x613D00 stubbed and recorded);
+- states 10 (0x617140) and 11 (0x617440) with the walk, the script variables, the bin's RegionFX rows, the thought, the message and the setter stubbed; the id and the clamped happiness native;
+  the calls and happiness against UpdateTpiWalkingToBinForPrank and UpdateTpiWalkingToPlantForPrank (the bin's VAR_CONTENTS and VAR_FIRERISK reads and its rows 8 and 9, which the port gates,
+  checked on their own and left out of the comparison);
+- the plant search 0x618EF0 with its loop body from 0x618F30 natively over random object lists (the flag +0x43 bit 0x10, VAR_PRANKED, VAR_ONFIRE, the distance against the radius and the best),
+  the variables, the drop fallback 0x5E9320 and the route 0x60B7F0 stubbed and recorded; the found plant and the calls against ThemeParkIncPlantSearch.
 
 Usage: python3 -I tools/ppc-analysis/oracle_x86/tpi_guest_states_oracle.py [cases]
 """
@@ -301,7 +309,17 @@ def port_idle(g: dict, sc: dict, world: World) -> dict:
             calls.append(('thought', 0x12))
             return finish(g, calls)
         elif s == 3:
-            calls.append('plant')
+            calls.append(('plants', 6))
+            if sc['plant']:
+                g['target'] = sc['plant']
+                calls.append(('setter', 11))
+                return finish(g, calls)
+        elif s == 5:
+            for other, kind, balloon, countdown in sc['chain']:
+                if other != g['id'] and kind == 1 and (balloon or countdown > 0):
+                    calls.append(('release', other, 1))
+                    tail(6)
+                    break
         elif s == 4:
             calls.append(('litter', g['cell'], a % 5 + 1))
             g['code'] = 0
@@ -396,9 +414,13 @@ def idle_rounds(image: Image, rng: random.Random, cases: int) -> int:
         return stub
 
     def plant(sb: Sandbox):
-        calls.append('plant')
-        sb.write(sb.arg(0), 'H', 0)
+        calls.append(('plants', sb.arg(1)))
+        sb.write(sb.arg(0), 'H', sc['plant'])
         return 0, 8
+
+    def release(sb: Sandbox):
+        calls.append(('release', sb.read(sb.reg('ecx'), 'H'), sb.arg(0)))
+        return 0, 4
 
     def major(sb: Sandbox):
         calls.append('major')
@@ -419,7 +441,7 @@ def idle_rounds(image: Image, rng: random.Random, cases: int) -> int:
              0x40B442: nearest, 0x4071EE: lambda sb: (calls.append(('thought', sb.arg(0))), (0, 8))[1], 0x40B76C: post, 0x4052FE: major,
              0x40BAA0: lambda sb: (calls.append('wander'), (int(sc['wander']), 0))[1], 0x870D38: rand, 0x406AE1: found_none('infodesk'), 0x403D9B: found_none('guests'),
              0x4094EE: plant, 0x40A4CA: lambda sb: (calls.append('stand'), (0, 0))[1], 0x40AE89: lambda sb: (0x7300000, 0),
-             0x4078BA: lambda sb: (calls.append(('var', sb.arg(1))), (sc['var10'], 0))[1]}
+             0x4078BA: lambda sb: (calls.append(('var', sb.arg(1))), (sc['var10'], 0))[1], 0x406C35: release}
     idle = Sandbox(image, [(0x614A40, 0x615412), (0x6493E0, 0x649415), (0x86FAB0, 0x86FAD7), (0x6375C0, 0x6375CD), (0x614460, 0x6144E3), (0x91E074, 0x91E1B4)]
                    + thunks(0x40A92F, 0x4080E9, 0x406C26), stubs=stubs, budget=20000)
     meters = [0.0, 10.0, 14.0, 15.0, 50.0, 80.0, 81.0, 89.5, 90.0, 95.0, 100.0]
@@ -439,6 +461,12 @@ def idle_rounds(image: Image, rng: random.Random, cases: int) -> int:
                   ent=rng.randrange(0x5000, 0x6000), ent_cell=near(), ent_state=rng.choice([0, 1, 0x17, 0x17]), wander=rng.random() < 0.6,
                   r1=rng.choice([0, 0x3FFE, 0x3FFF, rng.randrange(0, 0x8000)]), r2=rng.choice([0, 0x3FFE, 0x3FFF, rng.randrange(0, 0x8000)]))
         sc['rands'] = [sc['r1'], sc['r2']]
+        # phase P4a: the plant search's answer (0x618EF0, stubbed: its own round is plant_rounds) and the guest's cell's thing chain for the balloon prank, head first, the guest itself among them
+        sc['plant'] = rng.choice([0, 0, rng.randrange(1, 0x4000)])
+        chain = [(rng.randrange(0x6000, 0x7000), rng.choice([1, 1, 1, 6]), rng.random() < 0.3, rng.choice([0, 0, 1, 200])) for _ in range(rng.randrange(0, 4))]
+        if rng.random() < 0.5:
+            chain.insert(rng.randrange(0, len(chain) + 1), (thing_id, 1, True, 5))
+        sc['chain'] = chain
         g = {'id': thing_id, 'cell': (x, y), 'happiness': f32(rng.choice([5.0, 10.0, 14.0]) if rng.random() < 0.4 else rng.choice(meters + [rng.uniform(0, 100)])), 'illness': f32(rng.choice(meters)),
              'litter': f32(rng.choice(meters)), 'toilet': f32(rng.uniform(0, 100)), 'exit': rng.choice([0, 1, 400, (-3) & MASK]), 'umbrella': rng.randrange(0, 5),
              'spot': rng.choice([turn, (turn - 101) & MASK, (turn - 100) & MASK, rng.randrange(0, 1 << 32)]), 'w224': rng.choice([turn, (turn - 30) & MASK, (turn - 31) & MASK, 0]),
@@ -451,6 +479,13 @@ def idle_rounds(image: Image, rng: random.Random, cases: int) -> int:
         idle.write(CELLS_POINTER, 'I', world + 0x460)
         word = (y << 7) + x + 1
         idle.write(world + 0x418 + 72 * word + 0x30, 'I', sc['tile'])
+        for position, (other, kind, balloon, countdown) in enumerate(chain):
+            if other == thing_id:
+                continue
+            following = chain[position + 1][0] if position + 1 < len(chain) else 0
+            idle.write(0xAA18B0 + 20 * other, 'I', idle.object(0x300, {0x0: ('H', other), 0x2: ('B', kind), 0xA: ('H', following), 0x294: ('I', 0x5000 if balloon else 0),
+                                                                     0x298: ('I', countdown)}))
+        idle.write(world + 0x418 + 72 * word + 0x28, 'H', chain[0][0] if chain else 0)
         for address, value in ((0xA01A78, PEEP['small']), (0xA01A7C, PEEP['medium']), (0xA01A80, PEEP['big']), (0xA01B00, PEEP['stinkbomb']), (0xA01B04, PEEP['threshold']),
                                (0xA01B08, PEEP['likelihood'])):
             idle.write(address, 'I', value)
@@ -462,18 +497,24 @@ def idle_rounds(image: Image, rng: random.Random, cases: int) -> int:
             if other:
                 record = idle.object(0x300, {0x5: ('B', cx), 0x7: ('B', cy), 0x1B4: ('I', field)})
                 idle.write(0xAA18B0 + 20 * other, 'I', record)
-        thing = idle.object(0x300, {0x0: ('H', thing_id), 0x2: ('B', 1), 0x5: ('B', x), 0x7: ('B', y), 0x2C: ('I', g['heading']), 0x1A0: ('I', 0), 0x1B8: ('I', 7),
+        own_next = next((chain[i + 1][0] if i + 1 < len(chain) else 0) for i, item in enumerate(chain) if item[0] == thing_id) if any(item[0] == thing_id for item in chain) else 0
+        thing = idle.object(0x300, {0x0: ('H', thing_id), 0x2: ('B', 1), 0x5: ('B', x), 0x7: ('B', y), 0xA: ('H', own_next), 0x294: ('I', 0x5000), 0x298: ('I', 5),
+                                   0x2C: ('I', g['heading']), 0x1A0: ('I', 0), 0x1B8: ('I', 7),
                                    0x1BC: ('f', g['happiness']), 0x1D0: ('f', g['toilet']), 0x1D4: ('f', g['illness']), 0x1D8: ('f', g['litter']), 0x1E0: ('I', g['exit']),
                                    0x1E4: ('I', g['code']), 0x204: ('H', g['target']), 0x224: ('I', g['w224']), 0x230: ('I', g['spot']), 0x238: ('I', g['umbrella']),
                                    0x29C: ('I', g['w29c']), 0x2B1: ('B', g['b2b1']), 0x2C0: ('I', 6)})
+        if any(item[0] == thing_id for item in chain):
+            idle.write(0xAA18B0 + 20 * thing_id, 'I', thing)
         idle.call(0x614A40, this=thing)
         native = {'calls': list(calls), 'happiness': idle.read(thing + 0x1BC, 'f'), 'illness': idle.read(thing + 0x1D4, 'f'), 'litter': idle.read(thing + 0x1D8, 'f'),
                   'toilet': idle.read(thing + 0x1D0, 'f'), 'w1b8': idle.read(thing + 0x1B8, 'I'), 'heading': idle.read(thing + 0x2C, 'I'), 'w29c': idle.read(thing + 0x29C, 'I'),
                   'b2b1': idle.read(thing + 0x2B1, 'B'), 'code': idle.read(thing + 0x1E4, 'I'), 'target': idle.read(thing + 0x204, 'H'), 'w224': idle.read(thing + 0x224, 'I'),
                   'mask': idle.read(thing + 0x1A0, 'I'), 'seed': idle.read(world + SEED, 'I')}
         for call in calls:
-            key = {('setter', 10): 'bin prank', ('setter', 0x18): 'whinging', ('setter', 0x19): 'rumours', ('setter', 9): 'bin walk', ('spot', 0xC): 'vomit'}.get(call) \
-                if isinstance(call, tuple) else None
+            key = {('setter', 10): 'bin prank', ('setter', 11): 'plant prank', ('setter', 0x18): 'whinging', ('setter', 0x19): 'rumours', ('setter', 9): 'bin walk',
+                   ('spot', 0xC): 'vomit'}.get(call) if isinstance(call, tuple) else None
+            if isinstance(call, tuple) and call[0] == 'release':
+                key = 'balloon prank'
             if call == 'nearest' or (isinstance(call, tuple) and call[0] in ('post',)):
                 key = 'entertainer' if call == 'nearest' else 'prank tail'
             if key:
@@ -1154,6 +1195,192 @@ def state15_rounds(image: Image, rng: random.Random, cases: int) -> int:
 
 # ---- The native runs -------------------------------------------------------------------------------------------------------------
 
+# ---- Phase P4a: states 10 and 11, the plant search ----------------------------------------------------------------------------------
+
+BIN_PRANKED, BIN_BOMB, BIN_CONTENTS, BIN_FIRERISK = 10, 2, 4, 12
+PLANT_SETFIRE, PLANT_ONFIRE, PLANT_PRANKED = 11, 12, 13
+
+
+def port_prank_walk(state: int, g: dict, sc: dict) -> list:
+    """GuestSimulation.UpdateTpiWalkingToBinForPrank (state 10) and UpdateTpiWalkingToPlantForPrank (state 11) over the oracle's stubs: the calls the port makes and the happiness."""
+    calls: list = ['walk']
+    if sc['walk'] != 0:
+        if sc['walk'] == 2:
+            calls.append(('setter', 6))
+        return calls
+    if g['target'] == 0:
+        if state == 11:
+            calls.append(('setter', 6))
+        return calls
+    pranked = BIN_PRANKED if state == 10 else PLANT_PRANKED
+    calls.append(('var', pranked))
+    if sc['vars'].get(pranked, 0) != 0:
+        return calls + [('setter', 6)]
+    calls.append(('set', BIN_BOMB if state == 10 else PLANT_SETFIRE, 1))
+    calls.append(('thought', 0x15))
+    calls.append(('post', 3 if state == 10 else 4, g['id']))
+    g['happiness'] = add(g['happiness'], 1.0)
+    return calls + [('setter', 6)]
+
+
+def prank_walk_rounds(image: Image, rng: random.Random, cases: int) -> int:
+    """States 10 (0x617140) and 11 (0x617440) natively: the walk, the script variables, the bin's rows, the thought, the message and the setter stubbed and recorded; the id and the clamped happiness
+    native. The bin's VAR_CONTENTS and VAR_FIRERISK reads and its RegionFX rows 8 and 9 are the port's gate ([EXT:tpi-no-maintenance-wear]): recorded, counted, left out of the comparison."""
+    bad = 0
+    calls: list = []
+    sc: dict = {}
+    rows = {'dirty': 0}
+
+    def variable(sb: Sandbox):
+        index = sb.arg(1)
+        calls.append(('var', index))
+        return sc['vars'].get(index, 0) & MASK, 0
+
+    def post(sb: Sandbox):
+        template = sb.arg(0)
+        calls.append(('post', sb.read(template + 0xC, 'I'), sb.read(template + 8, 'H')))
+        return 0, 4
+
+    stubs = {0x40989A: lambda sb: (calls.append('walk'), (sc['walk'], 0))[1], 0x40AE89: lambda sb: (0x7200000, 0), 0x4078BA: variable,
+             0x4028EC: lambda sb: (calls.append(('set', sb.arg(1), sb.arg(2))), (0, 0))[1],
+             0x40BDB6: lambda sb: (calls.append(('row off', sb.arg(0), sb.arg(1) & 0xFFFF)), (0, 8))[1],
+             0x40CAC7: lambda sb: (calls.append(('row on', sb.arg(0), sb.arg(1) & 0xFFFF)), (0, 8))[1],
+             0x4071EE: lambda sb: (calls.append(('thought', sb.arg(0))), (0, 8))[1], 0x40B76C: post, 0x4096E2: lambda sb: (calls.append(('setter', sb.arg(0))), (0, 4))[1]}
+    sandboxes = {10: Sandbox(image, [(0x617140, 0x617391), (0x6375C0, 0x6375CD)] + thunks(0x4080E9), stubs=stubs, budget=2000),
+                 11: Sandbox(image, [(0x617440, 0x61760E), (0x6375C0, 0x6375CD)] + thunks(0x4080E9), stubs=stubs, budget=2000)}
+    for index in range(cases * 25):
+        state = rng.choice([10, 11])
+        sandbox = sandboxes[state]
+        sandbox.reset()
+        sandbox.set_fpcw(CONTROL_WORD)
+        calls.clear()
+        contents, risk = rng.choice([0, 4, 5, 6, 20]), rng.choice([0, 5, 5, 15])
+        sc.update(walk=rng.choice([0, 0, 0, 1, 2, 3]), vars={BIN_PRANKED: rng.choice([0, 0, 1]), PLANT_PRANKED: rng.choice([0, 0, 1]), BIN_CONTENTS: contents, BIN_FIRERISK: risk})
+        g = {'id': rng.randrange(1, 0x4000), 'target': rng.choice([0, 0x40, 0x40, 0x40]), 'happiness': f32(rng.choice([0.0, 10.0, 50.5, 99.5, 100.0]))}
+        x, y = rng.randrange(0, 128), rng.randrange(0, 128)
+        sandbox.write(0xA09728, 'I', 0x7100000)
+        if g['target']:
+            sandbox.write(0xAA18B0 + 20 * g['target'], 'I', sandbox.object(0x300, {0x2C: ('I', 1), 0x5: ('B', x), 0x7: ('B', y)}))
+        thing = sandbox.object(0x300, {0x0: ('H', g['id']), 0x2: ('B', 1), 0x1BC: ('f', g['happiness']), 0x204: ('H', g['target']), 0x2C0: ('I', state)})
+        sandbox.call(0x617140 if state == 10 else 0x617440, this=thing)
+        gated = [call for call in calls if isinstance(call, tuple) and (call[0] in ('row off', 'row on') or call in (('var', BIN_CONTENTS), ('var', BIN_FIRERISK)))]
+        if any(call[0] == 'row on' for call in gated):
+            rows['dirty'] += 1
+            expected = [('row off', 8, ((y << 7) + x + 1) & 0xFFFF), ('row on', 9, ((y << 7) + x + 1) & 0xFFFF)]
+            if [call for call in gated if call[0] != 'var'] != expected or contents < risk:
+                bad += 1
+                print(f'state 10 rows {gated} at ({x}, {y}) with contents {contents} and fire risk {risk}')
+        native = ([call for call in calls if call not in gated], sandbox.read(thing + 0x1BC, 'f'))
+        port_g = dict(g)
+        port = (port_prank_walk(state, port_g, sc), port_g['happiness'])
+        if native != port:
+            bad += 1
+            if bad <= 5:
+                print(f'state {state} {g} {sc}: native {native} port {port}')
+    print(f'state 10 dirty bins reached: {rows["dirty"]}')
+    return bad
+
+
+def port_plant_search(g: dict, plants: list, sc: dict) -> tuple:
+    """GuestSimulation.ThemeParkIncPlantSearch over the oracle's stubs: the found plant and the calls (the variables, the drop fallback 0x5E9320 and the route 0x60B7F0)."""
+    calls: list = []
+    gx, gy = g['cell']
+    cursor = ((gy << 7) + gx + 1) & 0xFFFF
+    limit = (g['radius'] * g['radius']) & MASK
+    best, found = MASK, 0
+    for plant in plants:
+        if not plant['flag']:
+            continue
+        calls.append(('var', plant['id'], PLANT_PRANKED))
+        if plant['vars'][PLANT_PRANKED] != 0:
+            continue
+        calls.append(('var', plant['id'], PLANT_ONFIRE))
+        if plant['vars'][PLANT_ONFIRE] != 0:
+            continue
+        dx, dy = abs(plant['cell'][0] - gx), abs(plant['cell'][1] - gy)
+        distance = (dx * dx + dy * dy) & MASK
+        if distance >= limit or distance >= best:
+            continue
+        calls.append(('fallback', plant['id'], cursor))
+        word = plant['word']
+        if word == 0:
+            continue
+        calls.append(('route', word))
+        if not plant['route']:
+            continue
+        best, found = distance, plant['id']
+    return found, calls
+
+
+def plant_rounds(image: Image, rng: random.Random, cases: int) -> int:
+    """The plant search 0x618EF0 natively (with its loop body from 0x618F30) over random object lists: the variable reads, the drop fallback 0x5E9320 and the route 0x60B7F0 stubbed and recorded;
+    the found plant and the calls against ThemeParkIncPlantSearch."""
+    bad = 0
+    calls: list = []
+    by_handle: dict = {}
+    by_record: dict = {}
+    covered = {'found': 0, 'replaced': 0}
+
+    def variable(sb: Sandbox):
+        plant = by_handle[sb.arg(0)]
+        calls.append(('var', plant['id'], sb.arg(1)))
+        return plant['vars'].get(sb.arg(1), 0) & MASK, 0
+
+    def fallback(sb: Sandbox):
+        plant = by_record[sb.reg('ecx')]
+        calls.append(('fallback', plant['id'], sb.arg(1) & 0xFFFF))
+        sb.write(sb.arg(0), 'H', plant['word'])
+        return sb.arg(0), 8
+
+    def route(sb: Sandbox):
+        word = sb.arg(0) & 0xFFFF
+        calls.append(('route', word))
+        return int(next(plant['route'] for plant in by_record.values() if plant['word'] == word)), 4
+
+    stubs = {0x40AE89: lambda sb: (sb.arg(0), 0), 0x4078BA: variable, 0x40AA6F: fallback, 0x4039DB: route}
+    search = Sandbox(image, [(0x618EF0, 0x61908C)], stubs=stubs, budget=20000)
+    for index in range(cases * 25):
+        search.reset()
+        calls.clear()
+        by_handle.clear()
+        by_record.clear()
+        gx, gy = rng.randrange(8, 120), rng.randrange(8, 120)
+        g = {'cell': (gx, gy), 'radius': rng.choice([6, 6, 6, 3, 0])}
+        plants = []
+        words = rng.sample(range(1, 0x4000), 12)
+        for k in range(rng.randrange(0, 8)):
+            plants.append({'id': rng.randrange(0x100, 0x4000), 'flag': rng.random() < 0.8, 'cell': (gx + rng.randrange(-7, 8), gy + rng.randrange(-7, 8)),
+                           'vars': {PLANT_PRANKED: rng.choice([0, 0, 0, 1]), PLANT_ONFIRE: rng.choice([0, 0, 0, 1])}, 'word': rng.choice([0, words[k], words[k], words[k]]),
+                           'route': rng.random() < 0.7})
+        ids = [plant['id'] for plant in plants]
+        if len(set(ids)) != len(ids):
+            continue
+        world = search.object(0x1EAC00, {0x1EAB88: ('H', plants[0]['id'] if plants else 0)})
+        search.write(WORLD_POINTER, 'I', world)
+        for position, plant in enumerate(plants):
+            handle = 0x7300000 + position
+            record = search.object(0x300, {0x5: ('B', plant['cell'][0]), 0x7: ('B', plant['cell'][1]), 0x43: ('B', 0x10 if plant['flag'] else 0x01),
+                                           0x14: ('H', plants[position + 1]['id'] if position + 1 < len(plants) else 0), 0x2C: ('I', handle)})
+            search.write(0xAA18B0 + 20 * plant['id'], 'I', record)
+            by_handle[handle] = plant
+            by_record[record] = plant
+        guest = search.object(0x300, {0x5: ('B', gx), 0x7: ('B', gy)})
+        out = search.object(4)
+        search.call(0x618EF0, args=(out, g['radius']), this=guest)
+        native = (search.read(out, 'H'), list(calls))
+        port = port_plant_search(g, plants, {})
+        if port[0]:
+            covered['found'] += 1
+            if sum(1 for call in port[1] if call[0] == 'route') > 1:
+                covered['replaced'] += 1
+        if native != port:
+            bad += 1
+            if bad <= 5:
+                print(f'plant search {g} {plants}: native {native} port {port}')
+    print(f'plant search branches reached: {covered}')
+    return bad
+
+
 def main(cases: int) -> int:
     path = executable_path('tpi')
     if path is None:
@@ -1346,9 +1573,11 @@ def main(cases: int) -> int:
     bad['13'] = state13_rounds(image, rng, cases)
     bad['14'] = state14_rounds(image, rng, cases)
     bad['15'] = state15_rounds(image, rng, cases)
+    bad['prank walks'] = prank_walk_rounds(image, rng, cases)
+    bad['plants'] = plant_rounds(image, rng, cases)
     print(f"{cases} cases: catch {bad['catch']}, setter {bad['setter']}, pre-update {bad['pre']}, verdict {bad['verdict']}, idle {bad['idle']}, spot and mood {bad['spot']}, "
           f"states 7 and 8 {bad['dispatch']}, state 9 {bad['bin']}, score {bad['score']}, queue functions {bad['queue']}, state 13 {bad['13']}, state 14 {bad['14']}, "
-          f"state 15 {bad['15']} mismatches")
+          f"state 15 {bad['15']}, states 10 and 11 {bad['prank walks']}, plant search {bad['plants']} mismatches")
     return sum(bad.values())
 
 

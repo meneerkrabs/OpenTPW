@@ -89,6 +89,19 @@ public class OriginalStaffImportTests
 		Assert.IsFalse( import.Evidence.Any( line => line.Contains( "[APPROX:SAVE-010] Handyman" ) ) );
 	}
 
+	/// <summary>A Theme Park Inc park's litter words include the burst balloons 9..12 (0x9D0614), which a Theme Park World import reports as no litter (above).</summary>
+	[TestMethod]
+	public void AThemeParkIncImportTakesTheBurstBalloonLitter()
+	{
+		foreach ( var type in new uint[] { 1, 8, 9, 10, 11, 12 } )
+			Assert.IsTrue( OriginalEconomyImport.ImportsLitterType( type, themeParkInc: true ), $"type {type}" );
+		foreach ( var type in new uint[] { 0, 13, 0xFFFFFFFF } )
+			Assert.IsFalse( OriginalEconomyImport.ImportsLitterType( type, themeParkInc: true ), $"type {type}" );
+		Assert.IsTrue( OriginalEconomyImport.ImportsLitterType( 8, themeParkInc: false ) );
+		Assert.IsFalse( OriginalEconomyImport.ImportsLitterType( 9, themeParkInc: false ), "Theme Park World has no burst balloon" );
+		Assert.AreEqual( LitterType.BurstBalloon4, (LitterType)12, "the litter enum carries the four balloons as 9..12" );
+	}
+
 	[TestMethod]
 	public void TheRoleSuffixesAndThePersonBlockDecodeAsTheSerializersWriteThem()
 	{

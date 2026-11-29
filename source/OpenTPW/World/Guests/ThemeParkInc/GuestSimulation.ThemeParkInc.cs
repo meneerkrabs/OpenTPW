@@ -154,7 +154,7 @@ public sealed partial class GuestSimulation
 				EnterTpiUnderObjectControl( guest, tpi );
 				break;
 			case ThemeParkIncGuestStates.UnderGuardControl or ThemeParkIncGuestStates.ListeningToRumours:
-				// [EXT:tpi-capability-gates] the entries of 21 (0x61A906, the guard) and 26 (0x61A9F6, 0x60B6E0) read objects the later phases port; no state of phases P1 to P3b enters them
+				// [EXT:tpi-capability-gates] the entries of 21 (0x61A906, the guard) and 26 (0x61A9F6, 0x60B6E0) read objects the later phases port; no state of phases P1 to P4a enters them
 				throw new NotSupportedException( $"Theme Park Inc guest state {state} ({ThemeParkIncGuestStates.Names[state]}) is not ported yet (docs/reverse/TPI-GUESTS.md)." );
 		}
 	}
@@ -484,6 +484,12 @@ public sealed partial class GuestSimulation
 			case ThemeParkIncGuestStates.WalkingToBin:
 				UpdateTpiWalkingToBin( guest, tpi );
 				break;
+			case ThemeParkIncGuestStates.WalkingToBinForPrank:
+				UpdateTpiWalkingToBinForPrank( guest, tpi );
+				break;
+			case ThemeParkIncGuestStates.WalkingToPlantForPrank:
+				UpdateTpiWalkingToPlantForPrank( guest, tpi );
+				break;
 			case ThemeParkIncGuestStates.WalkingToMajor:
 				UpdateTpiWalkingToMajor( guest, tpi );
 				break;
@@ -524,7 +530,7 @@ public sealed partial class GuestSimulation
 				UpdateTpiWaitingToBePickedUp( guest, tpi );
 				break;
 			case >= 0 and < ThemeParkIncGuestStates.Count:
-				// [EXT:tpi-capability-gates] states 10..12, 18, 21 and 24..26 are the later phases' (P4..P6); nothing of phases P1..P3b enters them
+				// [EXT:tpi-capability-gates] states 12, 18, 21 and 24..26 are the later phases' (P5 and P6); nothing of phases P1..P4a enters them
 				throw new NotSupportedException( $"Theme Park Inc guest state {tpi.State} ({ThemeParkIncGuestStates.Names[tpi.State]}) is not ported yet (docs/reverse/TPI-GUESTS.md)." );
 		}
 	}
@@ -885,12 +891,15 @@ public sealed partial class GuestSimulation
 	/// </summary>
 	// [BIN:TPI-EXE:0x618790 state 30] 0x650130 == 4: +0x1E4 nonzero marks the tag system's records (0x64EA60 -> 0x636B10, the tag tube's refresh), 0x60B700(0x13, 0, 0) and the destroy 0x637C40; 1, 2 or 3:
 	// c0 = BusStopA, c1 = c0 + 1; the guest's cell on either returns; else R1 & 1 picks c1 or c0, R2 and R3 low bytes the point, 0x60B8E0 (unread), setter(0x16); any other status nothing
-	// [EXT:tpi-capability-gates] the tag tube's mark of a prankster's records (0x636B10) is not made: the tag system reads prank reports, which phase P4 ports
+	// [BIN:TPI-EXE:0x6187A6 prankster leaves] +0x1E4 (the prank code) nonzero: 0x64EA60 (the tag system) -> 0x636B10(the guest's id, 0x6375C0): the tag tube's rows keyed by the guest are flagged
+	// (phase P4a; IGuestPayments.ThemeParkIncPranksterLeaves)
 	private void UpdateTpiWaitingToBePickedUp( Guest guest, ThemeParkIncGuestRecord tpi )
 	{
 		var status = ReadArrivalVehicle();
 		if ( status == 4 )
 		{
+			if ( guest.TpiPrankCode is not (null or 0) )
+				Payments?.ThemeParkIncPranksterLeaves( unchecked( (ushort)guest.Id ) );
 			Beamed?.Invoke( guest );
 			guest.State = GuestState.Gone;
 			return;

@@ -163,9 +163,13 @@ def check_scan(image, test_text):
                             (0x720E20, 0x720E4E), (0x448EA0, 0x448EB6), (0x5BEEA0, 0x5BEEE4), (0x5D0770, 0x5D0810),
                             *((address, address + 5) for address in (0x408F7B, 0x406CF8, 0x40C18F, 0x407257, 0x40AC27, 0x404872, 0x404B51,
                                                                      0x40BD57, 0x408413, 0x40371A, 0x40B7E9)),
-                            (0x64ED60, 0x64ED74), (0x64E9D0, 0x64E9E4)],
+                            (0x64ED60, 0x64ED74), (0x64E9D0, 0x64E9E4), (0x73D290, 0x73D2ED), (0x73D480, 0x73D4CE)],
                     stubs={0x4077F2: lambda _: (holder['advisor'], 0), 0x40489A: accept}, budget=2_000_000)
     arena.call(0x729530)
+    # the gate lists and the rows' gates, as the scorer's constructor leaves them
+    arena.call(0x73D290)
+    arena.executed = 0
+    arena.call(0x73D480, (TABLE,))
     rows = native_rows(arena)
     for row in rows[:-1]:
         if row[0] == 0:

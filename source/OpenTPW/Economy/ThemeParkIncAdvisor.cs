@@ -298,9 +298,9 @@ public sealed class ThemeParkIncAdvisor
 			default:
 				if ( ThemeParkIncConditions.Pricing.TryGetValue( row.Callback, out var pricing ) )
 					return ThemeParkIncConditions.PricingScore( pricing, RequireConditions(), settings, ToolMode, ref scorerLocate, ref scorerLocateData );
-				// [EXT:tpi-capability-gates] with the hidden scan switch on, a scan row whose callback is not ported scores 0 (D-6: the switch stays off until every row that can win is ported or proven to
-				// score 0); without it nothing posts such a message, and a save that holds one is refused (IsValid)
-				if ( ConditionScan && row.Scan )
+				// [EXT:tpi-capability-gates] with the hidden scan switch on, a scanned message whose callback is not ported scores 0, at the scan and at its later scores (D-6: the switch stays off until
+				// every row that can win is ported or proven to score 0); without it nothing posts such a message, and a save that holds one is refused (IsValid)
+				if ( ConditionScan && (row.Scan || table.Descriptors.Any( scan => scan.Scan && scan.Message == row.Message )) )
 					return 0;
 				throw new NotSupportedException( $"Theme Park Inc advisor message {row.Message:X}: its score callback {row.Callback:X} is not ported." );
 		}

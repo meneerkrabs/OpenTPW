@@ -495,8 +495,9 @@ prebuilt).
 | 1 guest | `PERS` | 619 | `ThemeParkIncPerson`; none in the prebuilt, load `0x60d260` |
 | 4 to 8 staff, 20 gardener | `MECH`, `HAND`, `ENTR`, `GUAR`, `RESE`, `GARD` | 684 to 696 plus 4 per saved ring entry (six rings of at most 30) | `ThemeParkIncPerson`; none in the prebuilt, role loads `0x5d9e40`, `0x5d4ba0`, `0x5d1600`, `0x5d3500`, `0x61b3c0`, `0x5d2510` over the staff base `0x6267c0` |
 
-Models 0, 2 and 18 have no serializer (the jump table `0x64d7e0` sends 18 to the challenge case too, but only 19 is witnessed) and are
-rejected. Every other model's width is its own reader's (`ThemeParkIncBodyLayout`); no width is a constant taken from the
+Models 0, 2 and above 23 have no serializer and are rejected (the original's loader skips such a node and frees it again, `0x64d709`,
+`0x64d759`, leaving a corrupt park). Model 18 shares the challenge system's case in both tables (`0x64d7e0`) and is read like model 19
+since the park writer's phase N1 (TPI-PARK-WRITER.md). Every other model's width is its own reader's (`ThemeParkIncBodyLayout`); no width is a constant taken from the
 prebuilt and none is found by searching for the next header, so a complete header lookalike inside any body is data (tests plant
 one in every traced body). The six formerly closure-derived widths (411, 233, 76,617, 8,414, 104 and 1,287) are reproduced by the layouts.
 Guests, staff and gardeners are absent from the prebuilt, so their layouts rest on the load routines and an emulation of them

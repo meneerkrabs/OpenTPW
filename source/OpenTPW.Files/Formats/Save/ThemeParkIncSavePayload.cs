@@ -502,12 +502,12 @@ public sealed class ThemeParkIncSavePayload
 		writer.Bytes( "ENOD"u8 );
 	}
 
-	// [BIN:TPI-EXE:0x64B43C thing writer dispatch] model - 1 indexes 23 cases (above 0x16 goes to 0x64B3A5): 1 SREP 0x60D260, 3 EJBO 0x5DC430, 4 HCEM 0x5D9E40, 5 DNAH 0x5D4BA0, 6 RTNE 0x5D1600, 7 RAUG 0x5D3500, 8 ESER 0x61B3C0, 9 FATS 0x6326B0, 10 QHEM 0x5DA990, 11 IVDA 0x7177F0, 12 SGAT 0x6355D0, 13 KRAP 0x5ACE30, 14 BALR 0x61BCE0, 15 TAEW 0x641510, 16 KNAB 0x5BFD50, 17 SMIU 0x63A1A0, 18 and 19 QHHC 0x5C7C70, 20 DRAG 0x5D2510, 21 HJBO 0x5F03C0, 22 STUC 0x5D0160, 23 RNRT 0x637230, each called with (stream, 1 = save, 1, id); model 2 (and 0 or above 23) jumps straight to the next node (0x64B3A5) after the header's next, model and 'LDMT' writes: a header no loader reads to its end
+	// [BIN:TPI-EXE:0x64B43C thing writer dispatch] model - 1 indexes 23 cases (above 0x16 goes to 0x64B3A5): 1 SREP 0x60D260, 3 EJBO 0x5DC430, 4 HCEM 0x5D9E40, 5 DNAH 0x5D4BA0, 6 RTNE 0x5D1600, 7 RAUG 0x5D3500, 8 ESER 0x61B3C0, 9 FATS 0x6326B0, 10 QHEM 0x5DA990, 11 IVDA 0x7177F0, 12 SGAT 0x6355D0, 13 KRAP 0x5ACE30, 14 BALR 0x61BCE0, 15 TAEW 0x641510, 16 KNAB 0x5BFD50, 17 SMIU 0x63A1A0, 18 and 19 QHHC 0x5C7C70, 20 DRAG 0x5D2510, 21 HJBO 0x5F03C0, 22 STUC 0x5D0160, 23 RNRT 0x637230, each called with (stream, 1 = save, 1, id); model 2 (and 0 or above 23) jumps straight to the next node (0x64B3A5) after the header's next, model and 'LDMT' writes; the loader (0x64D709) reads no tag and goes on with the next header, and the free-list rebuild after 'ENOD' (0x64D759) links that node too, since it has no thing: the load succeeds with a corrupt state, which OpenTPW refuses
 	private static string TagOf( ThemeParkIncThingEntry thing )
 	{
 		if ( ThemeParkIncSaveWorld.Tags.TryGetValue( thing.Model, out var tag ) )
 			return tag;
-		throw new InvalidOperationException( $"Thing {thing.Id} has model {(uint)thing.Model}, which has no serializer in the writer's dispatch (0x64B43C): the original writes its header without a tag or body, and no loader reads that file." );
+		throw new InvalidOperationException( $"Thing {thing.Id} has model {(uint)thing.Model}, which has no serializer in the writer's dispatch (0x64B43C): the original writes its header without a tag or body, and its loader skips the node and frees it again (0x64D709, 0x64D759), leaving a corrupt park; OpenTPW refuses it." );
 	}
 
 	/// <summary>The width the model's reader gives the body (the attraction by its history flag, the fixed records, the traced layouts).</summary>

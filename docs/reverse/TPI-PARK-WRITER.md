@@ -82,7 +82,7 @@ blocks read and write back byte for byte with them.
 
 The dispatch table `0x64B43C` (model − 1, bound `0x16`) writes the model's tag and calls its serializer with
 `(stream, 1 = save, 1, id)`: the same routine the loader runs with 0, so the readers' layouts are the writer's field order.
-Model 2 (and 0, or above 23) writes the header's three words and nothing more.
+Model 2 (and 0, or above 23) writes the header's three words and nothing more. The loader sends such a header to `0x64D709`: it reads no tag and goes on with the next header, and the free-list rebuild after `ENOD` (`0x64D759`) then links that node too, because it has no thing. So the original loads such a file and is left with a corrupt state; OpenTPW's reader and writer refuse it.
 
 **Model 18** (corrected November 29, 2026; the plan listed it with model 2 as skipped). Both tables give 18 the
 challenge system's case: the writer's `0x64B298` (tag `QHHC`, serializer `0x5C7C70`) and the loader's `0x64D4AF`, which
@@ -98,6 +98,10 @@ id, or no thing at all), a body its model's reader does not read to its end, a m
 more than four special rides, and wrong field counts. It then reads the written payload back with the strict readers
 (`SavePayloadLayout.ParseThemeParkInc`, `ThemeParkIncSaveWorld.Parse`), which also checks that each variable names a thing of
 its model. Thing bodies stay raw in N1.
+
+Two refusals of OpenTPW's reader go further than the original's loader: a negative list count, which the original loads as an
+empty list (the message centre's signed `jle` at `0x437215` and the special-ride count at `0x624524`), is refused by the layout
+splitter (`SaveBlockWidths`, which reads the count unsigned). The original's writers cannot produce such a count.
 
 ## 4. The message centre
 

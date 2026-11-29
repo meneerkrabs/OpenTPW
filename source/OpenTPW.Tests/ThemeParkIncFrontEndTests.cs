@@ -246,7 +246,7 @@ public class ThemeParkIncFrontEndTests
 		var frontEnd = new ThemeParkIncFrontEnd( strings, new ThemeParkIncFrontEndHost
 		{
 			EnterWorld = _ => Assert.Fail( "Continuing must not start a fresh park." ),
-			ContinueScience = () => continued++
+			LoadGame = () => continued++
 		} );
 		frontEnd.SelectZone( "water" );
 		Click( frontEnd, FakeContext( strings ), "loadGame" );

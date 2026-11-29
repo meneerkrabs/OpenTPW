@@ -76,8 +76,8 @@ public sealed class OriginalPark
 		OriginalParkImport? save = null;
 		// [DATA:PreBuilt/prebuilt.TPWS:cell grid] The sole shipped Theme Park Inc prebuilt save matches science/base.map in every cell.
 		var tpiPrebuilt = GameEditions.IsThemeParkInc && levelName.Equals( "science", StringComparison.OrdinalIgnoreCase );
-		var saveDirectory = tpiPrebuilt ? "/PreBuilt" : $"/levels/{levelName}";
-		var saveName = tpiPrebuilt ? "prebuilt.TPWS" : SaveFileName;
+		var saveDirectory = tpiPrebuilt ? ThemeParkIncPrebuiltDirectory : $"/levels/{levelName}";
+		var saveName = tpiPrebuilt ? ThemeParkIncPrebuiltName : SaveFileName;
 		var savePath = !readShippedSave || (GameEditions.IsThemeParkInc && !tpiPrebuilt) || !FileSystem.DirectoryExists( saveDirectory )
 			? null : FileSystem.GetFiles( saveDirectory )
 				.FirstOrDefault( path => string.Equals( Path.GetFileName( path ), saveName, StringComparison.OrdinalIgnoreCase ) );
@@ -113,6 +113,13 @@ public sealed class OriginalPark
 		}
 		yield return new OriginalPark( levelName, map, model, lake, save, catalog );
 	}
+
+	/// <summary>The Theme Park Inc prebuilt park's folder and file name (<c>PreBuilt\prebuilt.TPWS</c>, <c>0x7468B0</c>).</summary>
+	internal const string ThemeParkIncPrebuiltDirectory = "/PreBuilt", ThemeParkIncPrebuiltName = "prebuilt.TPWS";
+
+	/// <summary>Whether the game data hold the Theme Park Inc prebuilt park, which a Science level reads (<see cref="Load"/>).</summary>
+	internal static bool HasThemeParkIncPrebuilt() => FileSystem.DirectoryExists( ThemeParkIncPrebuiltDirectory )
+		&& FileSystem.GetFiles( ThemeParkIncPrebuiltDirectory ).Any( path => string.Equals( Path.GetFileName( path ), ThemeParkIncPrebuiltName, StringComparison.OrdinalIgnoreCase ) );
 
 	/// <summary>The level's shipped <c>Easymode.TPWI</c> alone (Theme Park World levels; null for Theme Park Inc or a level without one), for a resumed park's legacy repairs.</summary>
 	internal static OriginalParkImport? ReadShippedSave( string levelName, MapFile map )

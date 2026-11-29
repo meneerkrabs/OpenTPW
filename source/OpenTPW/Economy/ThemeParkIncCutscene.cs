@@ -75,7 +75,7 @@ public sealed class ThemeParkIncCutscene
 	/// <summary>The mission window's requests so far (the countdown reaching 3, <c>0xA61810-&gt;0x55A7F0</c>). Not saved.</summary>
 	public int MissionWindowRequests { get; private set; }
 
-	/// <summary>The zone switches the 1750 gate's end asked for (<c>0x6A26B0(2, 0)</c>), which a later package performs. Not saved.</summary>
+	/// <summary>The zone switches the 1750 gate's end asked for (<c>0x6A26B0(2, 0)</c>), which the game flow takes after the update and performs (<see cref="ThemeParkIncZoneSwitch"/>). Not saved.</summary>
 	public List<int> ZoneSwitchRequests { get; } = new();
 
 	/// <summary>The panels the flight asked for (0x26D at the 1703 lake's start), for the mission window's package. Not saved.</summary>

@@ -340,6 +340,7 @@ public partial class Level : IDisposable
 		CoopJoinState? join = null )
 	{
 		playerSavePayload = playerSave;
+		readsThemeParkIncPrebuilt = enteringThemeParkIncPrebuilt ?? true;
 		if (checkpoint != null && !GameEditions.IsThemeParkInc)
 			throw new NotSupportedException("TPI layout checkpoints require Theme Park Inc data.");
 		incLayout = checkpoint;
@@ -370,6 +371,28 @@ public partial class Level : IDisposable
 
 	private IEnumerator<float>? construction;
 	private readonly ReadOnlyMemory<byte>? playerSavePayload;
+
+	[ThreadStatic]
+	private static bool? enteringThemeParkIncPrebuilt;
+
+	/// <summary>Whether a Theme Park Inc Science level reads the prebuilt park: false when the zone's screen-9 decision built it fresh (<see cref="ThemeParkIncZoneSwitch.Decide"/>).</summary>
+	private readonly bool readsThemeParkIncPrebuilt = true;
+
+	/// <summary>
+	/// Makes the Theme Park Inc levels constructed on this thread until the scope ends read the prebuilt Science park only when <paramref name="prebuilt"/> is set: the game flow's screen-9
+	/// decision chose the prebuilt park (step b) or the fresh build (step c). Levels constructed outside a scope read it as before (the command line's Science level).
+	/// </summary>
+	internal static IDisposable EnterThemeParkIncBuild( bool prebuilt )
+	{
+		var previous = enteringThemeParkIncPrebuilt;
+		enteringThemeParkIncPrebuilt = prebuilt;
+		return new ThemeParkIncBuildScope( previous );
+	}
+
+	private sealed class ThemeParkIncBuildScope( bool? previous ) : IDisposable
+	{
+		public void Dispose() => enteringThemeParkIncPrebuilt = previous;
+	}
 
 	/// <summary>How far the construction has come, from 0 to 1 (a rough share of the work, for a progress bar).</summary>
 	internal float ConstructionProgress { get; private set; }
@@ -405,7 +428,7 @@ public partial class Level : IDisposable
 			using ( LoadProfile.Measure( "original-park" ) )
 			{
 				var parts = 0;
-				foreach ( var loaded in OriginalPark.LoadSteps( LevelName, readShippedSave: incLayout == null && resume == null && (IsReadOnlyVisit || ParkStart.ReadsShippedSave( start )),
+				foreach ( var loaded in OriginalPark.LoadSteps( LevelName, readShippedSave: incLayout == null && resume == null && (IsReadOnlyVisit || ParkStart.ReadsShippedSave( start )) && readsThemeParkIncPrebuilt,
 					savePayload: incLayout == null && resume == null && !IsReadOnlyVisit ? playerSavePayload : null ) )
 				{
 					if ( loaded == null )

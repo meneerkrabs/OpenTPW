@@ -396,7 +396,7 @@ internal static class Game
 			|| string.IsNullOrWhiteSpace( Environment.GetEnvironmentVariable( "OPENTPW_SAVE_DIR" ) )
 			|| (tpiRestartPhase switch
 			{
-				"capture" => originalLevelIndex < 0 || !args[originalLevelIndex + 1].Equals( "science", StringComparison.OrdinalIgnoreCase ) || File.Exists( GameFlow.IncScienceSavePath() ),
+				"capture" => originalLevelIndex < 0 || !args[originalLevelIndex + 1].Equals( "science", StringComparison.OrdinalIgnoreCase ) || GameFlow.ThemeParkIncZoneReadPath( "science" ) != null,
 				"restore" => !startsFrontEnd || !args.Contains( "--front-end" ),
 				_ => true
 			})) )
@@ -1276,6 +1276,8 @@ internal static class Game
 		}
 		var level = visit != null
 			? flow.StartLevel( visit.Level, original: !visit.IsSandbox, developerPanels: true, visit: visit )
+			: originalLevelIndex >= 0 && GameEditions.IsThemeParkInc && !args.Contains( "--original-save" ) && GameFlow.ThemeParkIncZoneIndex( args[originalLevelIndex + 1].ToLowerInvariant() ) is >= 0 and < 3
+			? flow.StartThemeParkIncLevel( args[originalLevelIndex + 1].ToLowerInvariant() )
 			: originalLevelIndex >= 0
 			? flow.StartLevel( args[originalLevelIndex + 1], original: true, developerPanels: !GameEditions.IsThemeParkInc, playerSave: ReadPlayerSave( args ) )
 			: flow.StartLevel( "jungle", original: false, developerPanels: true );

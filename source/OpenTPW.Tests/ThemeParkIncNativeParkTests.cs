@@ -114,16 +114,20 @@ public class ThemeParkIncNativeParkTests : ThemeParkIncScienceTestBase
 		Assert.IsTrue( evidence.Any( line => line.StartsWith( "Bank imported" ) ) );
 	}
 
-	// T1: the prebuilt loaded into a live economy and written from it is the prebuilt
+	// T1: the prebuilt loaded into a live economy and written from it is the prebuilt. One field is equal by construction only (the mask): the control manager's search key
+	// mPreviousSearchKey, a lookup cache the original's load clears (0x5CFC0A) and its post-load fix-up 0x5CFEB0 sets again; the writer carries the file's word until the controls
+	// family is ported (N4), so the field is listed and masked here rather than claimed
 	[TestMethod]
 	public void ThePrebuiltLoadedAndWrittenFromLiveStateIsThePrebuilt()
 	{
 		var payload = PrebuiltPayload();
 		var economy = Loaded( payload, out _ );
 		var written = Written( payload, economy );
-		var differences = ThemeParkIncPayloadDiff.Compare( payload, written );
+		var masked = ThemeParkIncPayloadDiff.Fields( payload ).Where( field => field.Path.Contains( "PreviousSearchKey" ) ).ToList();
+		Assert.AreEqual( 1, masked.Count, "the mask names one field" );
+		var differences = ThemeParkIncPayloadDiff.Compare( payload, written, path => path.Contains( "PreviousSearchKey" ) );
 		Assert.AreEqual( 0, differences.Count, string.Join( "; ", differences.Take( 8 ).Select( difference => difference.Path ) ) );
-		CollectionAssert.AreEqual( payload, written );
+		CollectionAssert.AreEqual( payload, written, "the masked field is carried, so the whole payload is equal" );
 	}
 
 	// T3: write, read, write

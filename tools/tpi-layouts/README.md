@@ -14,6 +14,7 @@ cd tools/tpi-layouts
 /tmp/tpi-venv/bin/python golden.py                      # the widths quoted in ThemeParkIncThingBodyTests
 /tmp/tpi-venv/bin/python verify.py                      # the C# layout text against the emulation (exit 1 on a mismatch)
 /tmp/tpi-venv/bin/python navigator.py                   # the person navigator's serializer 0x63ad30: load then save gives the record back (T4)
+/tmp/tpi-venv/bin/python blocks.py [park.TPWS]           # the World's staff pool, controls, calendar and special rides: load then save (T4 of the park writer's N2)
 ```
 
 How it works: `emu.py` maps the PE sections, patches the import table to stubs, sets up a GDT for `fs:` and replaces the stream object (`0x7cc930` calls `[vtable + 8]`) with a hook that
@@ -25,3 +26,10 @@ crash a routine on state the harness does not have (random bytes are therefore n
 `navigator.py` is the navigator port's T4 (docs/reverse/TPI-NAVIGATOR.md, NV2): it hooks the stream's write (`0x7cc960` calls `[vtable + 0xc]`) as well, loads a 177-byte record
 of distinct bytes into a navigator filled with `0xab` and saves it again. The two must be equal; it lists the 33 transfers with their record offsets, member names and navigator
 offsets, the layout `SaveNavigation` and `GuestNavigation.ToRecord` follow, and checks that the load leaves the unnamed `+0x30` zero.
+
+`blocks.py` is the park writer's T4 for phase N2 (docs/reverse/TPI-PARK-WRITER.md): it runs the staff pool `0x6308A0`, the control manager `0x5CF9B0`, the calendar `0x607F70` and
+the special-ride table `0x6244B0` load half then save half, on records of distinct bytes or, given a native park file (the one `--save-native-tpi-park` writes), on that file's own
+records, and requires the save half to give the record back. The control manager is the exception the original itself makes: its load half clears `mPreviousSearchKey`, so the save
+half writes 0 there. The special-ride records are run with `SpecialRideThingId` 0, because the record builder `0x623DC0` would look up the ride's attraction thing, which the harness
+does not have; the 20 slots stay as written.
+

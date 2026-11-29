@@ -43,6 +43,37 @@ public sealed record ThemeParkIncVersionBlock( string? Text )
 {
 	/// <summary>The <c>fgets</c> buffer of the writer: at most 0x7F characters before the NUL.</summary>
 	public const int MaximumCharacters = 0x80 - 1;
+
+	/// <summary>
+	/// The block the writer makes from <paramref name="path"/> (the installation's <c>Ver.txt</c>): the one-byte form when the file does not exist, otherwise its first line as
+	/// <c>fgets</c> reads it in binary mode: up to and including the first line feed, at most <see cref="MaximumCharacters"/> bytes. Throws <see cref="InvalidDataException"/> for an
+	/// empty file or a line with a NUL or a byte the reader would not take for version text, where the original's <c>strlen</c> would measure something else.
+	/// </summary>
+	// [BIN:TPI-EXE:0x43EA71 version file] fopen(0x9AAA04 "data\\Ver.txt", 0x9AAA14 "rb"), then fgets(buffer, 0x80, file) (0x43EAAD) and fclose; the length written is strlen + 1
+	public static ThemeParkIncVersionBlock FromVersionFile( string path )
+	{
+		ArgumentNullException.ThrowIfNull( path );
+		if ( !File.Exists( path ) )
+			return new ThemeParkIncVersionBlock( (string?)null );
+		var bytes = File.ReadAllBytes( path );
+		var length = 0;
+		while ( length < bytes.Length && length < MaximumCharacters )
+		{
+			if ( bytes[length++] == (byte)'\n' )
+				break;
+		}
+		if ( length == 0 )
+			throw new InvalidDataException( $"{path} is empty: the original's fgets reads no version line from it." );
+		var characters = new char[length];
+		for ( var index = 0; index < length; index++ )
+		{
+			var value = bytes[index];
+			if ( value is not (>= 0x20 and <= 0x7E or (byte)'\r' or (byte)'\n') )
+				throw new InvalidDataException( $"{path} has the byte 0x{value:X2} in its first line, which the version block does not carry as text." );
+			characters[index] = (char)value;
+		}
+		return new ThemeParkIncVersionBlock( new string( characters ) );
+	}
 }
 
 /// <summary>

@@ -808,8 +808,16 @@ internal sealed class ThemeParkIncSmokeTest : IDisposable
 		ParkResumeSnapshot? snapshot = null;
 		string? expectedEconomy = null;
 		ulong expectedGuests = 0;
+		Do( "pause the park before leaving it", () =>
+		{
+			// the leave saves the HUD's speed: a paused park is entered again without running, so it can be compared with the park that was left
+			if ( Hud.Speed != GameSpeed.Paused )
+				flow.InjectedInput = UiInput.Key( UiKeys.Pause );
+		} );
+		Wait( "the pause takes", 1 );
 		Do( "open the Personnel File with no existing slot", () =>
 		{
+			Require( Hud.Speed == GameSpeed.Paused, "the park is paused before it is left" );
 			personnelFileSaves = new ScienceSmokeSaves();
 			var live = Level;
 			expectedEconomy = ParkSaveFile.Serialize( live.Park!.Economy );
@@ -829,8 +837,8 @@ internal sealed class ThemeParkIncSmokeTest : IDisposable
 		Do( "verify Enter Game loaded the Science zone file", () =>
 		{
 			// [BIN:TPI-EXE:0x6A3BC9 park file] screen 9 loads the zone's park file; the career is no longer new, so no prebuilt park replaces it
-			Require( flow.IncFrontEnd == null && flow.Level is { LevelName: "science" } && flow.Hud == null,
-				"Enter Game builds Science again" );
+			Require( flow.IncFrontEnd == null && flow.Level is { LevelName: "science" } && flow.Hud == null && Hud.Speed == GameSpeed.Paused,
+				"Enter Game builds Science again, paused as it was left" );
 			Require( Level.Guests!.ComputeStateHash() == expectedGuests && ParkSaveFile.Serialize( Level.Park!.Economy ) == expectedEconomy,
 				"Enter Game continues the park the leave saved, not the prebuilt park" );
 			flow.ShowThemeParkIncFrontEnd();

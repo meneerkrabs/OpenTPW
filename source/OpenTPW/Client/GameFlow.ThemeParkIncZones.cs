@@ -106,6 +106,8 @@ internal sealed partial class GameFlow
 			throw new ArgumentException( $"'{zone}' is not a Theme Park Inc park zone.", nameof( zone ) );
 		// screen 11 (0x6A47B0): the leave's save (SaveThemeParkIncOnLeave, inside the tear-down), then the tear-down
 		TearDown();
+		// [EXT:extensions-apply-at-load] extension choices made in the park just left apply to the zone this builds, as StartLevel applies them
+		ApplyPendingExtensions();
 		ThemeParkIncZoneCandidate? candidate = null;
 		ParkResumeSnapshot? snapshot = null;
 		// OpenTPW runs only the normal mode 0 (0x6A49BF sets it for a zone change): online, mode 2 and the coaster editor are not ported

@@ -166,8 +166,8 @@ internal interface IThemeParkIncConditionWorld
 	uint WorldDraw();
 	/// <summary>The park's age in whole 30-day months (<c>0x608C70</c> divided by <c>0x1792F8648000</c>).</summary>
 	int ParkAgeMonths { get; }
-	/// <summary>The object list as the price finders read it, newest first.</summary>
-	IEnumerable<ThemeParkIncPriceObject> PriceObjects { get; }
+	/// <summary>A price finder's packed result over the object list (<c>0x5B9B70</c> too expensive, <c>0x5B9F10</c> too cheap; <see cref="ThemeParkIncPriceFinder.Find"/>).</summary>
+	uint FindPrices( int category, bool cheap, float threshold );
 	/// <summary>The type word of a thing (<c>+0x16</c>), 0 for none.</summary>
 	ushort ThingType( ushort thing );
 	/// <summary>The bank's balance (<c>0x5C0740</c>, bank <c>+0x14</c>).</summary>
@@ -266,7 +266,7 @@ internal static class ThemeParkIncConditions
 		if ( !PricingChance( world, settings, row.Index ) )
 			return 0;
 		var at = 0x154 + 24 * row.Index + (row.Cheap ? 4 : 0);
-		var result = ThemeParkIncPriceFinder.Find( world.PriceObjects, row.Index, row.Cheap, BitConverter.Int32BitsToSingle( settings.Word( at ) ) );
+		var result = world.FindPrices( row.Index, row.Cheap, BitConverter.Int32BitsToSingle( settings.Word( at ) ) );
 		if ( row.Lots )
 		{
 			var found = (result >> 14) & 0xFF;
@@ -319,6 +319,25 @@ internal static class ThemeParkIncConditions
 			default:
 				throw new ArgumentOutOfRangeException( nameof( callback ) );
 		}
+	}
+
+	/// <summary>
+	/// Whether a loan can still be taken (<c>0x5C10A0</c> over <c>0x5C0EE0</c>): the first of the eight records that is not bought and whose <paramref name="amount"/> is at most the park value
+	/// (<paramref name="worth"/>, read once per record through its cache) less what the bought records owe.
+	/// </summary>
+	internal static bool LoanAvailable( IReadOnlyList<AdvisorLoanSlot> slots, Func<int, long> amount, Func<int> worth )
+	{
+		for ( var index = 0; index < AdvisorLoanSlot.Count; index++ )
+		{
+			var owed = 0;
+			foreach ( var slot in slots )
+				owed = unchecked( owed + slot.Owed );
+			// fild, fmul 1.0f (rounded to a single at the control word 0x7F), __ftol
+			var value = ThemeParkIncX87.Ftol( ThemeParkIncX87.Product( worth(), 1f ) );
+			if ( !slots[index].Bought && !(unchecked( (int)amount( index ) ) > unchecked( value - owed )) )
+				return true;
+		}
+		return false;
 	}
 
 	/// <summary>The ride-exit callback (<c>0x722A90</c>): the ride whose exit a stranded person blocks, as the locate word with its type, and <c>RideExitBlocked.Score</c>; 0 without one.</summary>

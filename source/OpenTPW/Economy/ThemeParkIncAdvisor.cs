@@ -647,7 +647,8 @@ public sealed class ThemeParkIncAdvisor
 			if ( row.Scan )
 			{
 				int value;
-				if ( !Admits( row.Class, context ) || ThemeParkIncAdvisorGates.Skips( ThemeParkIncAdvisorGates.GateOf( row.Message ), FirstHourCounter, unchecked( (uint)turn ),
+				// the class check 0x71BDC0 takes the message and reads its first row's class (a duplicate row has its first row's class anyway)
+				if ( !Admits( table.Find( row.Message )?.Class ?? -1, context ) || ThemeParkIncAdvisorGates.Skips( ThemeParkIncAdvisorGates.GateOf( row.Message ), FirstHourCounter, unchecked( (uint)turn ),
 					GateTimer( row.Message ), settings ) )
 					value = -1;
 				else

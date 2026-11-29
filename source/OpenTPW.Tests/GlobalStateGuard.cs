@@ -53,6 +53,7 @@ public sealed class GlobalStateGuard : TestMethodAttribute
 		var before = Array.ConvertAll( watched, global => global.Read() );
 		var nativeGuests = GuestSimulation.ThemeParkIncNativeGuestsRequested;
 		var nativeWalk = GuestSimulation.ThemeParkIncNativeWalkRequested;
+		var advisorScan = ThemeParkIncAdvisor.ConditionScanRequested;
 		var outer = Running;
 		Running = testMethod;
 		TestResult[] results;
@@ -77,6 +78,12 @@ public sealed class GlobalStateGuard : TestMethodAttribute
 			{
 				leaks = [.. leaks, $"{nameof( GuestSimulation.ThemeParkIncNativeWalkRequested )} was {nativeWalk} and is now {GuestSimulation.ThemeParkIncNativeWalkRequested}"];
 				GuestSimulation.ThemeParkIncNativeWalkRequested = nativeWalk;
+			}
+			// and the hidden switch of Theme Park Inc's advisor condition scan, read by every advisor a later test builds
+			if ( ThemeParkIncAdvisor.ConditionScanRequested != advisorScan )
+			{
+				leaks = [.. leaks, $"{nameof( ThemeParkIncAdvisor.ConditionScanRequested )} was {advisorScan} and is now {ThemeParkIncAdvisor.ConditionScanRequested}"];
+				ThemeParkIncAdvisor.ConditionScanRequested = advisorScan;
 			}
 			// the pause object's static state (paused word, advisor flag, focus latch) belongs to no file system: a test that pauses the sound must not hand it on
 			GamePauseSound.Reset();

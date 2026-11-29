@@ -25,7 +25,8 @@ public sealed partial class ParkEconomy
 
 		public int ParkAgeMonths => ThemeParkIncStaff.ParkAgeMonths( economy.Turn );
 
-		public IEnumerable<ThemeParkIncPriceObject> PriceObjects => economy.TpiScanLevel?.PriceObjects( economy ) ?? economy.ThemeParkIncPriceObjects();
+		public uint FindPrices( int category, bool cheap, float threshold ) =>
+			ThemeParkIncPriceFinder.Find( economy.TpiScanLevel?.PriceObjects( economy ) ?? economy.ThemeParkIncPriceObjects(), category, cheap, threshold );
 
 		// [BIN:TPI-EXE:0x7251B7 locate type] the thing table's entry (0xAA18B0 + 20 × thing) +0x16, the object's type word
 		public ushort ThingType( ushort thing ) => economy.TpiThingType?.Invoke( thing ) is { } type ? unchecked( (ushort)type ) : (ushort)0;
@@ -90,23 +91,10 @@ public sealed partial class ParkEconomy
 	// [BIN:TPI-EXE:0x5C10A0 loan available] for i = 0..7 the credit test 0x5C0EE0(&copy, i), then the copy's bought word (+0x14 of the copy, the record's +0x30) clear and its test word (+0) set answers 1;
 	// none answers 0. [BIN:TPI-EXE:0x5C0EE0 credit test] owed = the sum over the eight records of (term +0x28 - repaid +0x34) × instalment +0x2C where +0x30 is set (32 bits); the park value 0x5AFFB0(20)
 	// on the analyser (the net worth, its cache refreshed when older than 20, ParkEconomy.NetWorth), fild and fmul 1.0f (0x93DDD4, rounded to a single at the control word 0x7F), __ftol; the record's
-	// amount (+0x20 + 32·i) above value - owed (signed jg) writes 0 to its test word, else 1, and copies the record out. The stored test word is read again only by the loan window, which runs the test first
-	internal bool ThemeParkIncLoanAvailable()
-	{
-		var slots = LoanSlots();
-		for ( var index = 0; index < AdvisorLoanSlot.Count; index++ )
-		{
-			var owed = 0;
-			foreach ( var slot in slots )
-				owed = unchecked( owed + slot.Owed );
-			var worth = ThemeParkIncX87.Ftol( ThemeParkIncX87.Product( NetWorth( 20 ), 1f ) );
-			var amount = Settings.Loans.FirstOrDefault( offer => offer.Index == index )?.Amount ?? 0;
-			var covered = !(unchecked( (int)amount ) > unchecked( worth - owed ));
-			if ( !slots[index].Bought && covered )
-				return true;
-		}
-		return false;
-	}
+	// amount (+0x20 + 32·i) above value - owed (signed jg) writes 0 to its test word, else 1, and copies the record out. The stored test word is read again only by the loan window, which runs the test first.
+	// The eight records hold the offers LoanInfo[0..7] of the level's Standard.sam: a record without an offer has the amount 0
+	internal bool ThemeParkIncLoanAvailable() =>
+		ThemeParkIncConditions.LoanAvailable( LoanSlots(), index => Settings.Loans.FirstOrDefault( offer => offer.Index == index )?.Amount ?? 0, () => NetWorth( 20 ) );
 
 	private void AttachThemeParkIncConditions()
 	{
